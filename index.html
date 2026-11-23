@@ -4046,13 +4046,18 @@ function applySettingsFeatureGating() {
 // Keeps meta/info.halfFull in step with the admin's feature switch, so the
 // customer QR menu shows Half/Full only for clients who have it.
 function bbSyncHalfFullFlag(){
+  // Keeps the customer QR menu in step with admin's feature switches
+  // (Half/Full and QR Payment) without the owner having to re-save Settings.
   if (!isFirebaseReady || !firestoreDb || !restaurantId) return;
-  var on = hasFeature('half_full'), k = 'bb-halffull-pushed-' + restaurantId, last = null;
+  var info = (db.settings && db.settings.restInfo) || {};
+  var payOn = hasFeature('qr_payment') && !!(info.upi && info.upi.trim());
+  var state = { halfFull: hasFeature('half_full'), qrPayEnabled: payOn, upi: payOn ? info.upi.trim() : '' };
+  var sig = JSON.stringify(state), k = 'bb-qrflags-pushed-' + restaurantId, last = null;
   try { last = localStorage.getItem(k); } catch(e) {}
-  if (last === String(on)) return;
+  if (last === sig) return;
   firestoreDb.collection('restaurants').doc(restaurantId).collection('meta').doc('info')
-    .set({ halfFull: on }, { merge: true })
-    .then(function(){ try { localStorage.setItem(k, String(on)); } catch(e) {} })
+    .set(state, { merge: true })
+    .then(function(){ try { localStorage.setItem(k, sig); } catch(e) {} })
     .catch(function(){});
 }
 
