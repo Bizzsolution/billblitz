@@ -6878,13 +6878,36 @@ function renderPOSMenu(){
   const items = searchMenuItems(base, searchQ);
   document.getElementById('pos-menu-grid').innerHTML=items.map(function(m){
     const qty = order.items.reduce(function(s, i){ return s + ((i.menuId === m.id || i.menuId === m.id + BB_HALF_SUFFIX) ? i.qty : 0); }, 0);
-    return '<div class="menu-item-btn'+(qty>0?' in-order':'')+'" onclick="addToOrder(\''+m.id+'\')">'
+    return '<div class="menu-item-btn'+(qty>0?' in-order':'')+'" data-mid="'+esc(m.id)+'" onclick="addToOrder(\''+m.id+'\')">'
       + (qty>0?'<span class="mi-qty-badge" style="display:flex">'+qty+'</span>':'')
       + '<div class="mi-icon">'+menuItemIconHtml(m, 52)+'</div>'
       + '<div class="mi-name">'+esc(m.name)+'</div>'
       + '<div class="mi-price">'+menuPriceLabel(m)+'</div>'
       + '</div>';
   }).join('')||'<div style="grid-column:1/-1;text-align:center;padding:1.5rem;color:#6B7A99;opacity:0.6">'+(searchQ.trim()?'"'+esc(searchQ)+'" ke liye koi item nahi mila.':'No items in this category.')+'</div>';
+}
+
+// Latency fix: on a cart change only the qty badges change, so patch them in
+// place instead of rebuilding the whole menu grid (and re-decoding every
+// item photo) on each tap. Falls back to a full render if the grid isn't built.
+function updatePOSMenuBadges(){
+  var grid = document.getElementById('pos-menu-grid');
+  var cells = grid ? grid.querySelectorAll('.menu-item-btn[data-mid]') : [];
+  if (!cells.length) { renderPOSMenu(); return; }
+  var q = {};
+  order.items.forEach(function(i){ var id = String(i.menuId); if (id.slice(-BB_HALF_SUFFIX.length) === BB_HALF_SUFFIX) id = id.slice(0, -BB_HALF_SUFFIX.length); q[id] = (q[id]||0) + i.qty; });
+  for (var k = 0; k < cells.length; k++) {
+    var el = cells[k], n = q[el.getAttribute('data-mid')] || 0;
+    var b = el.querySelector('.mi-qty-badge');
+    if (n > 0) {
+      if (!b) { b = document.createElement('span'); b.className = 'mi-qty-badge'; b.style.display = 'flex'; el.insertBefore(b, el.firstChild); }
+      if (b.textContent !== String(n)) b.textContent = n;
+      el.classList.add('in-order');
+    } else {
+      if (b) b.remove();
+      el.classList.remove('in-order');
+    }
+  }
 }
 
 function addToOrder(menuId){
@@ -6908,7 +6931,7 @@ function changeQty(menuId,delta){
 function clearOrder(){ order.items=[]; order.taxManuallySet=false; renderOrderItems(); applyAutoGST(); }
 
 function renderOrderItems(){
-  renderPOSMenu(); // Update qty badges on menu items
+  updatePOSMenuBadges(); // Update qty badges on menu items (in place — fast)
   // Push the in-progress cart to the cloud so OTHER devices' Dashboard
   // "Active" view / table taps see it live too. renderOrderItems() runs
   // after every single cart change (add/remove/qty edit/voice/smart-order),
@@ -7750,13 +7773,13 @@ async function getNextBillNumber() {
   }
   var counterRef = firestoreDb.collection('restaurants').doc(restaurantId).collection('meta').doc('billCounter');
   try {
-    var result = await firestoreDb.runTransaction(async function(tx) {
+    var result = await Promise.race([firestoreDb.runTransaction(async function(tx) {
       var doc = await tx.get(counterRef);
       var current = doc.exists ? (doc.data().counter || 1) : (localSeries.nextNumber || 1);
       var prefix = doc.exists ? (doc.data().prefix || '') : (localSeries.prefix || '');
       tx.set(counterRef, { counter: current + 1, prefix: prefix, _updatedAt: new Date().toISOString() }, { merge: true });
       return { number: current, prefix: prefix };
-    });
+    }), new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('bill-no timeout')); }, 5000); })]);
     if (!db.settings) db.settings = {};
     db.settings.billSeries = { prefix: result.prefix, nextNumber: result.number + 1 };
     save();
@@ -8354,7 +8377,24 @@ async function pushBillToQrCustomers(o){
   }catch(e){ console.log('pushBillToQrCustomers skipped', e && e.message); }
 }
 
+// Duplicate-bill guard: a second tap while the first bill is still being
+// generated (slow network) is ignored, and the Generate Bill buttons show a
+// busy state, so one cart can never become two orders.
+var _bbBillBusy = false;
+function _bbBillBtns(busy){
+  document.querySelectorAll('button[onclick*="completeBill"]').forEach(function(b){
+    if (busy) { if (!b.dataset.bbTxt) b.dataset.bbTxt = b.innerHTML; b.disabled = true; b.style.opacity = '0.6'; b.innerHTML = '⏳ Bill ban raha hai…'; }
+    else { b.disabled = false; b.style.opacity = ''; if (b.dataset.bbTxt) { b.innerHTML = b.dataset.bbTxt; delete b.dataset.bbTxt; } }
+  });
+}
 async function completeBill(payment){
+  if (_bbBillBusy) return;
+  if(!order.items.length){ toast('Add items to the order first!','#FF6B35'); return; }
+  _bbBillBusy = true; _bbBillBtns(true);
+  try { await _completeBillInner(payment); }
+  finally { _bbBillBusy = false; _bbBillBtns(false); }
+}
+async function _completeBillInner(payment){
   if(!order.items.length){ toast('Add items to the order first!','#FF6B35'); return; }
   const sub=order.items.reduce((s,i)=>s+i.price*i.qty,0);
   const taxPct=parseFloat(document.getElementById('bill-tax-pct').value)||0;
@@ -11660,9 +11700,35 @@ function renderTables() {
       '<div class="table-card-cap">👥 '+t.capacity+' seats</div>'+
       '<div class="table-card-status">'+statusLabel+'</div>'+
       (o?'<div style="font-size:0.68rem;color:#6B7A99;margin-top:3px">₹'+o.total.toFixed(2)+'</div>':'')+
+      tableKotTimerHtml(t)+
       '</div>';
   }).join('');
 }
+
+// ── KOT TIMER on table cards ─────────────────────────────────
+// Shows how long ago the table's FIRST KOT went to the kitchen (and the
+// round count). Disappears when the bill is generated / table cleared.
+function tableKotStartAt(t){
+  var to = (typeof tableOrders !== 'undefined' && tableOrders) ? tableOrders[t.id] : null;
+  var h = to && to.kotHistory;
+  return (h && h.length && h[0].at) ? h[0].at : '';
+}
+function kotElapsedLabel(at){
+  var mins = Math.max(0, Math.floor((Date.now() - new Date(at).getTime()) / 60000));
+  return mins < 60 ? mins + ' min' : Math.floor(mins/60) + 'h ' + (mins%60) + 'm';
+}
+function tableKotTimerHtml(t){
+  if (t.status === 'empty') return '';
+  var at = tableKotStartAt(t); if (!at) return '';
+  var rounds = (tableOrders[t.id].kotHistory || []).length;
+  return '<div class="tbl-kot-timer" data-kot-at="'+esc(at)+'" style="margin-top:5px;display:inline-block;background:#1A2B3C;color:#fff;font-size:0.68rem;font-weight:800;padding:2px 8px;border-radius:10px">⏱ <span class="tkt-v">'+kotElapsedLabel(at)+'</span>'+(rounds>1?' · R'+rounds:'')+'</div>';
+}
+setInterval(function(){
+  if (document.hidden) return;
+  document.querySelectorAll('#tables-grid .tbl-kot-timer[data-kot-at]').forEach(function(el){
+    var v = el.querySelector('.tkt-v'); if (v) v.textContent = kotElapsedLabel(el.getAttribute('data-kot-at'));
+  });
+}, 30000);
 
 
 // ── QUICK GENERATE BILL — direct from the Table/Room action popup ──
