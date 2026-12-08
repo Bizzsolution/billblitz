@@ -2291,6 +2291,7 @@ function meAddItem() {
   meSt.added.push(row);
   muExistingItems.push(row);   // show it in the list right away (marked new)
   meSt.edits[row.id] = meSt.edits[row.id] || {};
+  if (meSt.cat !== 'All' && meSt.cat !== cat) meSt.cat = 'All'; // keep the new item in view
   meRender();
   var n = document.getElementById('me-add-name'); if (n) n.focus();
   toast('✅ "' + nm + '" judd gaya — Save dabana na bhoolein', '#00C896');
@@ -2309,6 +2310,7 @@ function meAddCategory() {
   meExtraCats.push(c);
   meRender();
   var bc = document.getElementById('me-bulk-cat'); if (bc) bc.value = c;
+  var ac = document.getElementById('me-add-cat'); if (ac) ac.value = c; // new items go into it by default
   toast('✅ "' + c + '" category ban gayi — items chunkar "Apply" dabayein, phir Save', '#00C896');
 }
 function meVal(it, f) {
@@ -2318,10 +2320,20 @@ function meVal(it, f) {
   if (f === 'halfPrice') return Number(it.halfPrice) > 0 ? Number(it.halfPrice) : '';
   return it[f];
 }
+// Category filter → the "add new item" row follows it, so a new item goes
+// into the category being looked at (it used to stay on "Food", and the new
+// item then seemed to vanish from the filtered list / search).
+function meSetCat(c) {
+  meSt.cat = c;
+  var ac = document.getElementById('me-add-cat');
+  if (ac && c !== 'All') ac.value = c;
+  meRenderList();
+}
 function meVisible() {
   var q = meSt.q.trim().toLowerCase();
   return muExistingItems.filter(function(it){
-    if (meSt.cat !== 'All' && (meVal(it, 'category') || '') !== meSt.cat) return false;
+    // While searching, look in ALL categories (same as the app's search).
+    if (!q && meSt.cat !== 'All' && (meVal(it, 'category') || '') !== meSt.cat) return false;
     if (q && String(meVal(it, 'name') || '').toLowerCase().indexOf(q) < 0) return false;
     return true;
   });
@@ -2341,7 +2353,7 @@ function meRender() {
     + '<button class="btn btn-sm btn-outline" onclick="meClose()">✕ Band</button></div>'
     + '<div class="me-bar">'
     + '<input class="form-inp" placeholder="🔍 Item dhoondein" value="' + esc(meSt.q) + '" oninput="meSt.q=this.value;meRenderList()"/>'
-    + '<select class="form-select" onchange="meSt.cat=this.value;meRenderList()"><option value="All">Saari categories</option>' + cats.map(function(c){ return '<option' + (c === meSt.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>'
+    + '<select class="form-select" onchange="meSetCat(this.value)"><option value="All">Saari categories</option>' + cats.map(function(c){ return '<option' + (c === meSt.cat ? ' selected' : '') + '>' + esc(c) + '</option>'; }).join('') + '</select>'
     + '</div>'
     + '<div class="me-bar">'
     + '<input class="form-inp" id="me-new-cat" maxlength="30" placeholder="➕ Nayi category (jaise Burger, Pizza, Sweets)" onkeydown="if(event.key===\'Enter\')meAddCategory()"/>'

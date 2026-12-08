@@ -578,10 +578,18 @@ tr:nth-child(even) td{background:#FFFFFF;}
   .print-bill-wrap table { table-layout: fixed !important; width: 100% !important; min-width: 0 !important; max-width: 100% !important; }
   .print-bill-wrap td { border-bottom: none !important; padding: 2px 0 !important; }
   .print-bill-wrap td + td { width: 38% !important; text-align: right !important; }
+  /* Bill item table (Item | Qty | Rate | Amount) keeps its own column widths */
+  .print-bill-wrap table.pb-items td + td { width: auto !important; white-space: nowrap; }
+  .print-bill-wrap table.pb-items td { padding: 2px 0 2px 3px !important; }
+  .print-bill-wrap table.pb-items td:first-child { padding-left: 0 !important; }
+  /* Side margin inside the receipt, so text never touches the paper edge */
+  .print-bill-wrap { padding: 0 3mm !important; }
+  .print-bill-wrap.pb-narrow { padding: 0 !important; }
 }
 .print-bill-wrap {
   font-family: 'Courier New', monospace;
   font-size: 13px; max-width: 320px; margin: 0 auto;
+  padding: 0 12px; box-sizing: border-box;
 }
 .print-bill-wrap h2 { font-size:15px; text-align:center; margin:0 0 3px; }
 .print-bill-wrap .pc { text-align:center; font-size:12px; margin:2px 0; }
@@ -1325,7 +1333,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
         <div class="bill-total"><span>TOTAL</span><span id="bill-total-amt">₹0.00</span></div>
         <!-- Payment mode is chosen LATER, by Cashier, at "Payment Done" time —
              not here. Generating a bill no longer commits to a payment method. -->
-        <div style="margin-top:10px">
+        <div class="bill-gen-wrap" style="margin-top:10px">
           <button style="padding:14px;width:100%;background:linear-gradient(135deg,#FF6B35,#F5A623);color:#fff;border:none;border-radius:12px;font-weight:800;font-size:0.95rem;cursor:pointer;font-family:inherit;box-shadow:0 3px 10px rgba(255,107,53,0.3)" onclick="completeBill('pending')">🧾 Generate Bill</button>
         </div>
       </div>
@@ -1800,12 +1808,20 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
           <div class="form-group" style="flex:1"><label class="form-label">Late Deduction (% of per-day)</label>
             <input class="form-inp" id="set-late-pct" type="number" min="0" max="200" placeholder="50"/></div>
         </div>
+        <div class="form-group" style="margin-bottom:10px"><label class="form-label">OT Kaise Calculate Ho</label>
+          <select class="form-select" id="set-ot-mode" onchange="bbOtModeUI()">
+            <option value="time">Fixed time ke baad check-out = OT din</option>
+            <option value="hours">Hourly — check-in se set ghante pure hone ke baad OT</option>
+          </select></div>
         <div style="display:flex;gap:8px;margin-bottom:12px">
-          <div class="form-group" style="flex:1"><label class="form-label">OT Kab Se Maane (Time)</label>
+          <div class="form-group" style="flex:1" id="set-ot-time-wrap"><label class="form-label">OT Kab Se Maane (Time)</label>
             <input class="form-inp" id="set-ot-time" type="time"/></div>
-          <div class="form-group" style="flex:1"><label class="form-label">OT Bonus (% of per-day)</label>
+          <div class="form-group" style="flex:1;display:none" id="set-ot-hours-wrap"><label class="form-label">Duty Ghante (iske baad OT)</label>
+            <input class="form-inp" id="set-ot-hours" type="number" min="1" max="24" step="0.5" placeholder="9"/></div>
+          <div class="form-group" style="flex:1"><label class="form-label" id="set-ot-pct-lbl">OT Bonus (% of per-day)</label>
             <input class="form-inp" id="set-ot-pct" type="number" min="0" max="300" placeholder="150"/></div>
         </div>
+        <div id="set-ot-hours-note" style="display:none;font-size:0.68rem;color:#9CA3AF;margin-bottom:10px">Hourly: per-hour rate = per-day ÷ duty ghante. Jaise duty 9 ghante, staff 10:00 aaya aur 21:30 gaya (11.5 ghante) to 2.5 ghante OT. OT % = 150 matlab har OT ghanta 1.5x rate. Kisi din ke OT ghante Staff → Attendance mein date tap karke manually badal sakte hain.</div>
         <div style="font-size:0.68rem;color:#9CA3AF;margin-bottom:10px">Example: Agar Late % = 50, toh late din ka aadha per-day rate katega. OT % = 150 matlab OT din ka 1.5x bonus milega.</div>
         <button class="btn btn-primary btn-full" onclick="saveAttendanceRules()">💾 Rules Save Karein</button>
       </div>
@@ -2758,17 +2774,104 @@ function scheduleLiveOrderPushOnly() {
   _liveOrderSyncTimer = setTimeout(pushLiveOrdersToCloud, 1200);
 }
 
+// ── SYNC FIX: merge, don't overwrite ─────────────────────────────
+// tables / rooms / staff / inventory … and the live carts (tableOrders) are
+// each ONE cloud document holding the whole list. Before, every device wrote
+// its WHOLE local copy, so when two devices changed different tables at
+// nearly the same time the later write silently wiped the other device's
+// change (table status / cart lost, or an already-billed cart coming back).
+// Now each device works out what IT changed since the last cloud copy it saw
+// (the "base"), and applies only that on top of the latest cloud copy.
+function bbKeyOf(x){ return (x && x.id != null) ? 'id:' + String(x.id) : 'j:' + JSON.stringify(x); }
+// Three-way merge of id-keyed arrays. Local changes win for the items this
+// device changed; everything else comes from the cloud copy.
+function bbMerge3Arr(base, local, remote){
+  base = Array.isArray(base) ? base : []; local = Array.isArray(local) ? local : []; remote = Array.isArray(remote) ? remote : [];
+  var B = {}, L = {}, R = {};
+  base.forEach(function(x){ B[bbKeyOf(x)] = JSON.stringify(x); });
+  local.forEach(function(x){ L[bbKeyOf(x)] = x; });
+  remote.forEach(function(x){ R[bbKeyOf(x)] = x; });
+  var out = [], used = {};
+  remote.forEach(function(r){
+    var k = bbKeyOf(r); used[k] = 1;
+    if (k in L) { out.push(JSON.stringify(L[k]) !== B[k] ? L[k] : r); return; }
+    // missing locally: deleted here (drop it, unless the cloud changed it since) — or never seen
+    if (k in B && JSON.stringify(r) === B[k]) return;
+    out.push(r);
+  });
+  local.forEach(function(l, i){
+    var k = bbKeyOf(l); if (used[k]) return;
+    if (k in B && JSON.stringify(l) === B[k]) return; // deleted in the cloud, untouched here
+    // added here (or changed here while deleted elsewhere) — keep at its local position
+    var prev = i > 0 ? bbKeyOf(local[i - 1]) : null, at = -1;
+    if (prev) for (var j = 0; j < out.length; j++) if (bbKeyOf(out[j]) === prev) { at = j + 1; break; }
+    if (at < 0) out.push(l); else out.splice(at, 0, l);
+    used[k] = 1;
+  });
+  return out;
+}
+// Same, for maps keyed by table/room id (live carts).
+function bbMerge3Map(base, local, remote){
+  base = base || {}; local = local || {}; remote = remote || {};
+  var out = {}, keys = {};
+  [base, local, remote].forEach(function(m){ Object.keys(m).forEach(function(k){ keys[k] = 1; }); });
+  Object.keys(keys).forEach(function(k){
+    var changedHere = JSON.stringify(local[k]) !== JSON.stringify(base[k]);
+    var v = changedHere ? local[k] : remote[k];
+    if (v !== undefined) out[k] = v;
+  });
+  return out;
+}
+function bbReplaceTableOrders(next){
+  Object.keys(tableOrders).forEach(function(k){ if (!(k in next)) delete tableOrders[k]; });
+  Object.keys(next).forEach(function(k){ tableOrders[k] = next[k]; });
+}
+var _liveRetryTimer = null;
+
 async function pushLiveOrdersToCloud() {
   if (!isFirebaseReady || !firestoreDb || !restaurantId) return;
   if (!hasHydratedFromCloud) return; // same safety gate as the other shared collections
+  var json = JSON.stringify(tableOrders);
+  if (_lastPushedSnapshot.tableOrders === json) return; // nothing actually changed
+  var sent = JSON.parse(json), baseJson = _lastPushedSnapshot.tableOrders, merged = null;
   try {
-    var json = JSON.stringify(tableOrders);
-    if (_lastPushedSnapshot.tableOrders === json) return; // nothing actually changed
-    _lastPushedSnapshot.tableOrders = json;
-    await firestoreDb.collection('restaurants').doc(restaurantId)
-      .collection('meta').doc('tableOrders')
-      .set({ data: tableOrders, _updatedAt: new Date().toISOString() }, { merge: false });
-  } catch (e) { /* will retry on next edit */ }
+    var ref = firestoreDb.collection('restaurants').doc(restaurantId).collection('meta').doc('tableOrders');
+    await firestoreDb.runTransaction(async function(tx) {
+      var snap = await tx.get(ref);
+      var remote = (snap.exists && snap.data() && snap.data().data) || {};
+      merged = bbMerge3Map(baseJson ? JSON.parse(baseJson) : {}, sent, remote);
+      tx.set(ref, { data: merged, _updatedAt: new Date().toISOString() }, { merge: false });
+    });
+    _lastPushedSnapshot.tableOrders = JSON.stringify(merged);
+    // Take in what other devices changed, keeping any edit made here meanwhile.
+    var next = bbMerge3Map(sent, tableOrders, merged);
+    if (order.tableId) { if (tableOrders[order.tableId]) next[order.tableId] = tableOrders[order.tableId]; else delete next[order.tableId]; }
+    if (JSON.stringify(next) !== JSON.stringify(tableOrders)) {
+      bbReplaceTableOrders(next);
+      persistLocalOnly();
+      refreshIfActive('dashboard', renderDashboard); refreshIfActive('tables', renderTables); refreshIfActive('rooms', renderRooms);
+    }
+  } catch (e) {
+    // Offline / failed: try again shortly (nothing is lost — local copy is kept).
+    if (_liveRetryTimer) clearTimeout(_liveRetryTimer);
+    _liveRetryTimer = setTimeout(pushLiveOrdersToCloud, 5000);
+  }
+}
+
+// Duplicate-order fix: after a bill, another device's (or a slightly older)
+// tableOrders snapshot can still contain that table's cart and put it back,
+// so the same food gets billed again. A cart is treated as "already billed"
+// if a bill for the same table with exactly the same items exists from the
+// last 30 minutes (orders are synced, so this works on every device).
+function bbCartSig(items){
+  return (items || []).map(function(i){ return String(i.menuId || i.name || '') + ':' + (Number(i.qty)||0) + ':' + (Number(i.price)||0); }).sort().join('|');
+}
+function bbCartAlreadyBilled(tid, cart){
+  if (!tid || !cart || !(cart.items || []).length) return null;
+  var sig = bbCartSig(cart.items), since = Date.now() - 30 * 60000;
+  return (db.orders || []).find(function(o){
+    return o && o.tableId === tid && new Date(o.date).getTime() >= since && bbCartSig(o.items) === sig;
+  }) || null;
 }
 
 function listenToLiveOrdersSync() {
@@ -2779,23 +2882,22 @@ function listenToLiveOrdersSync() {
     var docData = doc.data();
     if (!docData || !docData.data) return;
     var json = JSON.stringify(docData.data);
+    var baseJson = _lastPushedSnapshot.tableOrders;
     _lastPushedSnapshot.tableOrders = json;
     if (json === JSON.stringify(tableOrders)) return; // our own echo
 
-    // Merge incoming remote carts, but never clobber the ONE table/room
-    // currently being edited live on THIS device — that one stays authored
-    // locally and gets pushed on its own next edit.
-    var incoming = docData.data;
-    Object.keys(incoming).forEach(function(tid) {
-      if (order.tableId === tid) return; // skip — being actively edited here
-      tableOrders[tid] = incoming[tid];
-    });
-    // Also drop any table this device thinks is active but the cloud no
-    // longer has (e.g. someone else completed/cleared it elsewhere).
-    Object.keys(tableOrders).forEach(function(tid) {
+    // Merge: carts changed on THIS device since the last cloud copy are kept
+    // (they get pushed next); everything else follows the cloud. The ONE
+    // table/room open in billing here always stays as authored locally.
+    var incoming = docData.data, _staleDropped = false;
+    var next = bbMerge3Map(baseJson ? JSON.parse(baseJson) : {}, tableOrders, incoming);
+    if (order.tableId) { if (tableOrders[order.tableId]) next[order.tableId] = tableOrders[order.tableId]; else delete next[order.tableId]; }
+    Object.keys(next).forEach(function(tid) {
       if (order.tableId === tid) return;
-      if (!(tid in incoming)) delete tableOrders[tid];
+      if (bbCartAlreadyBilled(tid, next[tid])) { delete next[tid]; _staleDropped = true; } // already billed — don't bring it back
     });
+    bbReplaceTableOrders(next);
+    if (_staleDropped || JSON.stringify(next) !== json) scheduleLiveOrderPushOnly(); // send our part / remove a stale cart
 
     persistLocalOnly();
     refreshIfActive('dashboard', renderDashboard);
@@ -2946,6 +3048,7 @@ async function pushSharedDataToCloud() {
         return;
       }
       if (_lastPushedSnapshot[key] === json) return;
+      if (BB_MERGE_KEYS[key]) { pushPromises.push(bbPushMergedMeta(restRef, key, JSON.parse(json))); return; }
       _lastPushedSnapshot[key] = json;
       pushPromises.push(restRef.collection('meta').doc(key).set({ items: collections[key], _updatedAt: new Date().toISOString() }, { merge: true }));
     });
@@ -2958,7 +3061,35 @@ async function pushSharedDataToCloud() {
       pushPromises.push(restRef.collection('meta').doc('settings').set({ data: db.settings||{}, _updatedAt: new Date().toISOString() }, { merge: true }));
     }
     if (pushPromises.length) await Promise.all(pushPromises);
-  } catch(e) { /* will retry on next local change */ }
+  } catch(e) {
+    // Failed (offline?) — try again shortly; local data is kept.
+    if (_sharedRetryTimer) clearTimeout(_sharedRetryTimer);
+    _sharedRetryTimer = setTimeout(pushSharedDataToCloud, 5000);
+  }
+}
+var _sharedRetryTimer = null;
+
+// Lists that are merged (not overwritten) when two devices change them together.
+var BB_MERGE_KEYS = { tables: { page: 'tables', render: function(){ refreshIfActive('tables', renderTables); } },
+  rooms: { render: function(){ refreshIfActive('rooms', renderRooms); } },
+  staff: { render: function(){ refreshIfActive('staff', renderStaff); } },
+  inventory: { render: function(){ refreshIfActive('inventory', renderInventoryPage); refreshIfActive('dashboard', renderDashboard); } },
+  recipes: { render: function(){ refreshIfActive('menu', renderMenuPage); } },
+  banquetBookings: { render: function(){ if (typeof renderBanquetPage === 'function') refreshIfActive('banquet', renderBanquetPage); } } };
+async function bbPushMergedMeta(restRef, key, sent){
+  var ref = restRef.collection('meta').doc(key), baseJson = _lastPushedSnapshot[key], merged = null;
+  await firestoreDb.runTransaction(async function(tx){
+    var snap = await tx.get(ref);
+    var remote = snap.exists && snap.data() && Array.isArray(snap.data().items) ? snap.data().items : null;
+    merged = remote ? bbMerge3Arr(baseJson ? JSON.parse(baseJson) : [], sent, remote) : sent;
+    tx.set(ref, { items: merged, _updatedAt: new Date().toISOString() }, { merge: true });
+  });
+  _lastPushedSnapshot[key] = JSON.stringify(merged);
+  // Take in other devices' changes, keeping any edit made here during the push.
+  var next = bbMerge3Arr(sent, db[key] || [], merged);
+  if (JSON.stringify(next) !== JSON.stringify(db[key] || [])) {
+    db[key] = next; persistLocalOnly(); BB_MERGE_KEYS[key].render();
+  }
 }
 
 // ── Generic listener for meta/* single-doc-array collections ──
@@ -2972,8 +3103,13 @@ function listenToSharedMeta(key, applyFn) {
     // Keep our "last pushed" baseline in sync with what we just pulled, so
     // an unchanged local copy is never mistaken for something that needs
     // re-pushing (which would otherwise stomp on this very update).
-    _lastPushedSnapshot[key] = JSON.stringify(data.items);
-    applyFn(data.items);
+    var baseJson = _lastPushedSnapshot[key], incomingJson = JSON.stringify(data.items), items = data.items;
+    // Merge lists: keep what THIS device changed but hasn't pushed yet,
+    // instead of letting the incoming copy wipe it.
+    if (BB_MERGE_KEYS[key] && baseJson && Array.isArray(db[key])) items = bbMerge3Arr(JSON.parse(baseJson), db[key], data.items);
+    _lastPushedSnapshot[key] = incomingJson;
+    applyFn(items);
+    if (BB_MERGE_KEYS[key] && JSON.stringify(items) !== incomingJson) scheduleSharedDataPush();
   }, function(err) { console.log('Sync listener error (' + key + '):', err); });
   cloudListeners.push(unsub);
 }
@@ -3413,6 +3549,9 @@ async function cloudSave(collection, docId, data) {
   if (!isFirebaseReady || !firestoreDb || !restaurantId) return;
   // Month-bucketed lists are synced by pushSharedDataToCloud(), not as one doc.
   if (collection === 'meta' && BUCKETED[docId]) { scheduleSharedDataPush(); return; }
+  // Shared lists (staff, inventory, tables…) go through the merging push, so a
+  // direct save can never wipe another device's change made at the same time.
+  if (collection === 'meta' && BB_MERGE_KEYS[docId]) { if (data && Array.isArray(data.items)) db[docId] = data.items; scheduleSharedDataPush(); return; }
   try {
     setSyncStatus('syncing', 'Saving...');
     await firestoreDb
@@ -4771,13 +4910,19 @@ function printBill(orderId){
 
   // Build ALL items
   var rows = '';
+  var _pbNarrow = getPrintPrefs().paper === '58';
   var items = o.items || [];
   for(var k=0; k<items.length; k++){
     var it = items[k];
     var nm = esc(String(it.name||'Item'));
     var am = ((Number(it.price)||0)*(Number(it.qty)||1)).toFixed(2);
-    rows += '<tr><td style="padding:2px 0">'+(parseInt(it.qty,10)||1)+'x '+nm+'</td>'
-          + '<td style="text-align:right;padding:2px 0">Rs.'+am+'</td></tr>';
+    // 58mm paper is too narrow for a name AND three number columns on one
+    // line, so there the name gets its own line and the numbers go under it.
+    if (_pbNarrow) rows += '<tr><td colspan="4" style="padding:2px 0 0">'+nm+'</td></tr><tr><td></td>';
+    else rows += '<tr><td style="padding:2px 0;vertical-align:top">'+nm+'</td>';
+    rows += '<td style="text-align:right;padding:2px 0 2px 4px;vertical-align:top">'+(Number(it.qty)||1)+'</td>'
+          + '<td style="text-align:right;padding:2px 0 2px 4px;vertical-align:top">'+(Number(it.price)||0).toFixed(2)+'</td>'
+          + '<td style="text-align:right;padding:2px 0 2px 4px;vertical-align:top">'+am+'</td></tr>';
   }
 
   // All restaurant/customer text is escaped — any member device can edit
@@ -4792,7 +4937,7 @@ function printBill(orderId){
     if(cx) cn = esc(cx.name||'');
   }
 
-  var html = '<div class="print-bill-wrap">'
+  var html = '<div class="print-bill-wrap'+(_pbNarrow?' pb-narrow':'')+'">'
     + logoImgTag(info.logo, 'style="max-width:60px;max-height:60px;display:block;margin:0 auto 6px"')
     + '<h2>'+rn+'</h2>'
     + (ra?'<div class="pc">'+ra+'</div>':'')
@@ -4806,9 +4951,11 @@ function printBill(orderId){
     + (o.tableName?'<div class="pc" style="font-weight:700">'+esc(o.tableName)+'</div>':'')
     + (cn?'<div class="pc">Customer: '+cn+'</div>':'')
     + '<hr>'
-    + '<table><tr><td style="font-weight:700">Item</td><td style="text-align:right;font-weight:700">Amt</td></tr></table>'
-    + '<hr>'
-    + '<table>'+rows+'</table>'
+    + '<table class="pb-items" style="width:100%;table-layout:fixed">'+(_pbNarrow ? '<colgroup><col style="width:4%"><col style="width:18%"><col style="width:37%"><col style="width:41%"></colgroup>' : '<colgroup><col><col style="width:1.9em"><col style="width:4.3em"><col style="width:4.9em"></colgroup>')
+    + (_pbNarrow ? '<tr><td colspan="4" style="font-weight:700">Item</td></tr><tr><td></td>' : '<tr><td style="font-weight:700">Item</td>')
+    + '<td style="text-align:right;font-weight:700">Qty</td><td style="text-align:right;font-weight:700">Rate</td><td style="text-align:right;font-weight:700">Amount</td></tr>'
+    + '<tr><td colspan="4"><hr style="margin:3px 0"></td></tr>'
+    + rows+'</table>'
     + '<hr class="s">'
     + '<table>'
     + '<tr><td>Subtotal</td><td style="text-align:right">Rs.'+(Number(o.subtotal)||0).toFixed(2)+'</td></tr>'
@@ -4877,7 +5024,7 @@ function generateBillPDFBlob(o) {
   // safe to do before we know the final page size).
   var measureDoc = new jsPDF({ unit: 'mm', format: [80, 100] });
   var wrappedNames = o.items.map(function(it) {
-    return measureDoc.splitTextToSize(it.qty + 'x ' + it.name, 46);
+    return measureDoc.splitTextToSize(it.qty + 'x ' + it.name + ' @Rs.' + (Number(it.price)||0).toFixed(2), 46);
   });
   var itemsHeight = wrappedNames.reduce(function(sum, lines){ return sum + lines.length * itemLineHeight + 0.8; }, 0);
 
@@ -5092,7 +5239,7 @@ function buildBillWhatsAppText(o, custName) {
   if (o.tableName) msg += '📍 ' + o.tableName + '\n';
   msg += '\n';
   msg += '*Items:*\n';
-  o.items.forEach(function(i){ msg += '• ' + i.qty + '× ' + i.name + ' — ₹' + (i.price*i.qty).toFixed(2) + '\n'; });
+  o.items.forEach(function(i){ msg += '• ' + i.qty + '× ' + i.name + ' @ ₹' + (Number(i.price)||0).toFixed(2) + ' — ₹' + (i.price*i.qty).toFixed(2) + '\n'; });
   msg += '\n';
   msg += 'Subtotal: ₹' + (Number(o.subtotal)||0).toFixed(2) + '\n';
   if (o.discount) msg += 'Discount: -₹' + (Number(o.discount)||0).toFixed(2) + '\n';
@@ -5220,6 +5367,33 @@ function saveWeekOff() {
 
 function getPrinterMode() {
   return (db.settings && db.settings.printerMode) || 'both';
+}
+
+// One Print button on the "Bill Complete" screen: prints with whatever
+// printer is chosen in Settings. If both are chosen, the Bluetooth printer
+// is used when it is connected, otherwise the normal (browser) print.
+function bbPrintBillAuto(orderId) {
+  var mode = getPrinterMode();
+  if (mode !== 'bt' && mode !== 'normal') mode = (typeof btConnected !== 'undefined' && btConnected) ? 'bt' : 'normal';
+  if (mode === 'bt') btPrintBill(orderId); else printBill(orderId);
+}
+
+// "Share Bill" = one button for both ways of sending the bill: tapping it
+// shows the two options (WhatsApp message / PDF) right under the buttons.
+function bbShareBillToggle(orderId) {
+  var mb = document.getElementById('modal-body'); if (!mb) return;
+  var box = document.getElementById('bb-share-opts');
+  if (box) { box.remove(); return; }
+  var row = mb.querySelector('.btn-row');
+  box = document.createElement('div'); box.id = 'bb-share-opts';
+  box.style.cssText = 'margin-top:10px;padding:12px;border-radius:14px;background:#F8FAFC;border:1.5px solid #E2E8F0';
+  box.innerHTML = '<div style="font-size:0.78rem;font-weight:800;color:#475569;margin-bottom:8px">📤 Bill kaise bhejein?</div>'
+    + '<div style="display:flex;gap:8px">'
+    + '<button class="btn btn-green" style="flex:1" data-oid="' + orderId + '" onclick="showSendBillModal(this.dataset.oid)">💬 WhatsApp</button>'
+    + '<button class="btn btn-gold" style="flex:1" data-oid="' + orderId + '" onclick="whatsappBillPDF(this.dataset.oid)">📄 PDF</button>'
+    + '</div>';
+  if (row && row.parentNode) row.parentNode.insertBefore(box, row.nextSibling); else mb.appendChild(box);
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
 function getBillPrintButtonsHtml(orderId) {
@@ -5770,6 +5944,7 @@ function setPage(p){
     el.style.display = ls>0 ? '' : 'none';
     el.textContent = ls>0 ? ls : '';
   });
+  if (typeof bbCartBarUpdate === 'function') bbCartBarUpdate();
 }
 
 // ╔══════════════════════════════════════════════════════╗
@@ -7229,11 +7404,11 @@ function renderKotSendButtons() {
   if (!area) return;
   var mode = getPrinterMode();
   if (mode === 'bt') {
-    area.innerHTML = '<button class="btn btn-outline btn-full" onclick="sendKOTRound(\'bt\')">📡 Send to Kitchen (Bluetooth)</button>';
+    area.innerHTML = '<div class="kot-send-main"><button class="btn btn-outline btn-full" onclick="sendKOTRound(\'bt\')">📡 Send to Kitchen (Bluetooth)</button></div>';
   } else if (mode === 'normal') {
-    area.innerHTML = '<button class="btn btn-outline btn-full" onclick="sendKOTRound(\'normal\')">🖨️ Send to Kitchen (Print)</button>';
+    area.innerHTML = '<div class="kot-send-main"><button class="btn btn-outline btn-full" onclick="sendKOTRound(\'normal\')">🖨️ Send to Kitchen (Print)</button></div>';
   } else {
-    area.innerHTML = '<div style="display:flex;gap:6px">'
+    area.innerHTML = '<div class="kot-send-main" style="display:flex;gap:6px">'
       + '<button class="btn btn-outline" style="flex:1" onclick="sendKOTRound(\'bt\')">📡 Bluetooth KOT</button>'
       + '<button class="btn btn-outline" style="flex:1" onclick="sendKOTRound(\'normal\')">🖨️ Print KOT</button>'
       + '</div>';
@@ -7751,7 +7926,78 @@ function recalcBill(){
   if(discAmtEl) discAmtEl.textContent='-'+fmt(disc);
   document.getElementById('bill-total-amt').textContent=fmt(total);
   document.getElementById('tax-pct-lbl').textContent=taxPct;
+  if (typeof bbCartBarUpdate === 'function') bbCartBarUpdate();
 }
+
+// ── STICKY CART BAR (phone / tablet billing) ────────────────────
+// A bar fixed just above the bottom nav: item count + TOTAL, a tap opens
+// the cart sheet (qty +/-), KOT sends to kitchen, Bill jumps to the
+// totals + Generate Bill section. Shown only on the Billing page and only
+// where the mobile bottom nav is visible (never on the laptop layout).
+var _bbCartSheetOpen = false;
+function bbCartBarEls(){
+  var bar = document.getElementById('bb-cartbar');
+  if (bar) return bar;
+  var st = document.createElement('style');
+  st.textContent = '#bb-cartbar{position:fixed;left:10px;right:10px;z-index:290;display:none;align-items:center;gap:8px;height:58px;padding:0 8px 0 14px;border-radius:14px;background:#1A2B3C;box-shadow:0 6px 20px rgba(0,0,0,.28)}'
+    + 'body.bb-cartbar-on .content{padding-bottom:160px!important}'
+    + 'body.bb-cartbar-on .toast{bottom:150px!important}'
+    + 'body.bb-cartbar-on #page-billing .kot-send-main,body.bb-cartbar-on #page-billing .bill-gen-wrap{display:none!important}'
+    + '#bb-cartbar .cb-info{flex:1;min-width:0;cursor:pointer;color:#fff}'
+    + '#bb-cartbar .cb-cnt{font-size:.72rem;color:#B4B2A9;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+    + '#bb-cartbar .cb-tot{font-size:1.02rem;font-weight:800}'
+    + '#bb-cartbar button{border:none;height:42px;border-radius:10px;font-weight:800;font-size:.82rem;color:#fff;cursor:pointer;font-family:inherit;padding:0 12px}'
+    + '#bb-cartsheet{position:fixed;left:0;right:0;z-index:289;display:none;background:#fff;border-radius:18px 18px 0 0;box-shadow:0 -8px 28px rgba(0,0,0,.22);padding:10px 16px 14px;max-height:55vh;overflow-y:auto}'
+    + '#bb-cartsheet .cs-row{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #F1F5F9;font-size:.86rem}'
+    + '';
+  document.head.appendChild(st);
+  bar = document.createElement('div'); bar.id = 'bb-cartbar';
+  bar.innerHTML = '<div class="cb-info" onclick="bbCartBarShowOrder()"><div class="cb-cnt" id="cb-cnt"></div><div class="cb-tot" id="cb-tot"></div></div>'
+    + '<button style="background:#2563EB" onclick="bbCartBarKOT()">🍳 KOT</button>'
+    + '<button style="background:linear-gradient(135deg,#FF6B35,#F5A623)" onclick="completeBill(\'pending\')">🧾 Bill</button>';
+  document.body.appendChild(bar);
+  return bar;
+}
+function bbCartBarUpdate(){
+  var nav = document.querySelector('.bottom-nav');
+  var navOn = nav && getComputedStyle(nav).display !== 'none';
+  var on = navOn && typeof currentPage !== 'undefined' && currentPage === 'billing' && currentRole !== 'kitchen';
+  var bar = document.getElementById('bb-cartbar');
+  if (!on) {
+    if (bar) bar.style.display = 'none';
+    document.body.classList.remove('bb-cartbar-on');
+    return;
+  }
+  bar = bbCartBarEls();
+  bar.style.bottom = ((nav.offsetHeight || 60) + 8) + 'px';
+  bar.style.display = 'flex';
+  document.body.classList.add('bb-cartbar-on');
+  var n = order.items.reduce(function(a, i){ return a + (Number(i.qty) || 0); }, 0);
+  var totEl = document.getElementById('bill-total-amt');
+  document.getElementById('cb-cnt').textContent = n ? (n + ' item' + (n > 1 ? 's' : '') + (order.tableName ? ' · ' + order.tableName : '') + ' · order dekhein') : 'Koi item nahi';
+  document.getElementById('cb-tot').textContent = totEl ? totEl.textContent : '';
+}
+function bbToggleCartSheet(){ _bbCartSheetOpen = !_bbCartSheetOpen; bbCartBarUpdate(); }
+function bbCartBarShowOrder(){ var c = document.querySelector('#page-billing .pos-right'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+function bbScrollFlash(el){
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  var o = el.style.boxShadow; el.style.boxShadow = '0 0 0 3px #FFD700'; setTimeout(function(){ el.style.boxShadow = o; }, 1400);
+}
+function bbCartBarKOT(){
+  if (!order.items.length) { toast('Pehle items add karein!', '#FF6B35'); return; }
+  _bbCartSheetOpen = false;
+  var mode = getPrinterMode();
+  if (mode !== 'bt' && mode !== 'normal') mode = (typeof btConnected !== 'undefined' && btConnected) ? 'bt' : 'normal';
+  sendKOTRound(mode);
+}
+function bbCartBarBill(){
+  if (!order.items.length) { toast('Pehle items add karein!', '#FF6B35'); return; }
+  _bbCartSheetOpen = false; bbCartBarUpdate();
+  var t = document.getElementById('bill-total-amt');
+  bbScrollFlash(t ? t.closest('.bill-total') : null);
+}
+window.addEventListener('resize', function(){ if (typeof bbCartBarUpdate === 'function') bbCartBarUpdate(); });
 
 // ── BILL SERIAL NUMBER ──────────────────────────────────────
 // Owner-configurable prefix + sequential number (e.g. "INV-1042"), shown
@@ -8396,6 +8642,23 @@ async function completeBill(payment){
 }
 async function _completeBillInner(payment){
   if(!order.items.length){ toast('Add items to the order first!','#FF6B35'); return; }
+  var _dupBill = order.tableId ? bbCartAlreadyBilled(order.tableId, order) : null;
+  if (_dupBill) {
+    var _goAgain = confirm('⚠️ ' + (order.tableName || 'Is table') + ' ka bill isi items ke saath pehle hi ban chuka hai\n'
+      + 'Bill ' + displayBillNo(_dupBill) + ' · ' + fmtTime(_dupBill.date) + ' · ' + fmt(_dupBill.total) + '\n\n'
+      + 'OK = phir bhi naya bill banao\nCancel = mat banao (ye purana cart hata do)');
+    if (!_goAgain) {
+      var _tid = order.tableId;
+      delete tableOrders[_tid];
+      if (_liveOrderSyncTimer) clearTimeout(_liveOrderSyncTimer);
+      pushLiveOrdersToCloud();
+      order={items:[],customerId:'',tableId:null,tableName:'',kotSent:{},kotRound:0,taxManuallySet:false};
+      var _lbl = document.getElementById('billing-table-name'); if(_lbl){ _lbl.textContent=''; _lbl.style.display='none'; }
+      renderOrderItems();
+      toast('Duplicate bill nahi banaya — purana cart hata diya.', '#00A878');
+      return;
+    }
+  }
   const sub=order.items.reduce((s,i)=>s+i.price*i.qty,0);
   const taxPct=parseFloat(document.getElementById('bill-tax-pct').value)||0;
   // Second, independent enforcement point (recalcBill already clamps the
@@ -8441,7 +8704,8 @@ async function _completeBillInner(payment){
     var tbl = db.tables ? db.tables.find(function(x){return x.id===order.tableId;}) : null;
     if(tbl) { tbl.status='bill'; tbl.orderId=orderId; }
     delete tableOrders[order.tableId];
-  scheduleLiveOrderPushOnly(); // remove this table's now-finished cart from other devices too
+    if (_liveOrderSyncTimer) clearTimeout(_liveOrderSyncTimer);
+    pushLiveOrdersToCloud(); // remove this table's now-finished cart from other devices right away
   }
   pushBillToQrCustomers(o);
   showBillReceipt(o);
@@ -8464,7 +8728,7 @@ function showBillReceipt(o){
     </div>
     <div class="card" style="margin-bottom:10px">
       <div class="card-body">
-        ${o.items.map(i=>`<div class="bill-row"><span>${esc(i.name)} ×${i.qty}</span><span>${fmt(i.price*i.qty)}</span></div>`).join('')}
+        ${o.items.map(i=>`<div class="bill-row"><span>${esc(i.name)} ×${i.qty} <span style="opacity:0.6;font-size:0.85em">@ ${fmt(i.price)}</span></span><span>${fmt(i.price*i.qty)}</span></div>`).join('')}
         <div class="divider"></div>
         <div class="bill-row"><span>Subtotal</span><span>${fmt(o.subtotal)}</span></div>
         ${o.discount?`<div class="bill-row"><span>Discount</span><span>-${fmt(o.discount)}</span></div><div class="bill-row"><span>Taxable Value</span><span>${fmt((o.subtotal||0)-(o.discount||0))}</span></div>`:''}
@@ -8482,10 +8746,8 @@ function showBillReceipt(o){
     </div>`:''}
     ${o.returns && o.returns.length ? `<div style="background:#FEF3C7;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:0.75rem;color:#92400E">↩️ ${o.returns.length} item(s) returned so far — Total returned: ${fmt(o.returnedAmount||0)}</div>` : ''}
     <div class="btn-row" style="margin-top:12px">
-      ${getBillPrintButtonsHtml(o.id)}
-              <button class="btn btn-sm btn-outline" style="color:#fff" onclick="btPrintKOT('${o.id}')">🍳 KOT</button>
-      <button class="btn btn-green" onclick="showSendBillModal('${o.id}')">📲 Send to Customer</button>
-      <button class="btn btn-gold" onclick="whatsappBillPDF('${o.id}')">📄 Share PDF</button>
+      <button class="btn btn-green" data-oid="${o.id}" onclick="bbPrintBillAuto(this.dataset.oid)">🖨️ Print</button>
+      <button class="btn btn-gold" data-oid="${o.id}" onclick="bbShareBillToggle(this.dataset.oid)">📤 Share Bill</button>
       <button class="btn btn-sm" style="background:rgba(220,38,38,0.15);color:#EF4444" onclick="showReturnItemModal('${o.id}')">↩️ Return Item</button>
       <button class="btn btn-outline" onclick="closeModal()">Close</button>
     </div>`;
@@ -10940,7 +11202,7 @@ function viewOrder(id){
     <div class="modal-title">Order ${displayBillNo(o)}</div>
     <div style="font-size:0.8rem;color:#6B7A99;margin-bottom:12px">${fmtDate(o.date)} at ${fmtTime(o.date)} · ${statusBadge}</div>
     <div class="card"><div class="card-body">
-      ${o.items.map(i=>`<div class="bill-row"><span>${esc(i.name)} ×${i.qty}</span><span>${fmt(i.price*i.qty)}</span></div>`).join('')}
+      ${o.items.map(i=>`<div class="bill-row"><span>${esc(i.name)} ×${i.qty} <span style="opacity:0.6;font-size:0.85em">@ ${fmt(i.price)}</span></span><span>${fmt(i.price*i.qty)}</span></div>`).join('')}
       <div class="divider"></div>
       <div class="bill-row"><span>Subtotal</span><span>${fmt(o.subtotal)}</span></div>
       ${o.tax?getGSTBreakdownHtml(o):''}
@@ -10949,10 +11211,8 @@ function viewOrder(id){
     </div></div>
     ${o.returns && o.returns.length ? `<div style="background:#FEF3C7;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:0.75rem;color:#92400E">↩️ ${o.returns.length} item(s) returned so far — Total returned: ${fmt(o.returnedAmount||0)}</div>` : ''}
     <div class="btn-row" style="margin-top:12px">
-      ${getBillPrintButtonsHtml(o.id)}
-              <button class="btn btn-sm btn-outline" style="color:#fff" onclick="btPrintKOT('${o.id}')">🍳 KOT</button>
-      <button class="btn btn-green" onclick="showSendBillModal('${o.id}')">📲 Send to Customer</button>
-      <button class="btn btn-gold" onclick="whatsappBillPDF('${o.id}')">📄 Share PDF</button>
+      <button class="btn btn-green" data-oid="${o.id}" onclick="bbPrintBillAuto(this.dataset.oid)">🖨️ Print</button>
+      <button class="btn btn-gold" data-oid="${o.id}" onclick="bbShareBillToggle(this.dataset.oid)">📤 Share Bill</button>
       <button class="btn btn-sm" style="background:rgba(220,38,38,0.15);color:#EF4444" onclick="showReturnItemModal('${o.id}')">↩️ Return Item</button>
       <button class="btn btn-outline" onclick="closeModal()">Close</button>
     </div>`;
@@ -12329,8 +12589,39 @@ function getAttendanceRules() {
     lateThreshold:    r.lateThreshold    || '09:30',
     otThreshold:      r.otThreshold      || '21:00',
     lateDeductionPct: r.lateDeductionPct !== undefined ? r.lateDeductionPct : 50,
-    otBonusPct:       r.otBonusPct       !== undefined ? r.otBonusPct : 150
+    otBonusPct:       r.otBonusPct       !== undefined ? r.otBonusPct : 150,
+    otMode:           r.otMode === 'hours' ? 'hours' : 'time',
+    otShiftHours:     Number(r.otShiftHours) > 0 ? Number(r.otShiftHours) : 9
   };
+}
+
+// ── HOURLY OVERTIME ─────────────────────────────────────────
+// otMode 'hours': OT = hours worked (check-in → check-out) beyond the set
+// duty hours. A day's OT hours can be set by hand (att.otManualHours),
+// which overrides the automatic figure. otMode 'time' = the old rule.
+function bbOtHoursMode(){ return getAttendanceRules().otMode === 'hours'; }
+function bbHm(t){ var m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+function bbAttWorkedHours(att){
+  var a = bbHm(att && att.checkIn), b = bbHm(att && att.checkOut);
+  if (a === null || b === null) return 0;
+  var d = b - a; if (d < 0) d += 1440; // night shift past midnight
+  return d / 60;
+}
+function bbHasManualOt(att){ return att && att.otManualHours !== undefined && att.otManualHours !== null && att.otManualHours !== ''; }
+function bbAttOtHours(att){
+  if (!att || !att.checkIn) return 0;
+  if (bbHasManualOt(att)) return Math.max(0, Number(att.otManualHours) || 0);
+  var h = bbAttWorkedHours(att) - getAttendanceRules().otShiftHours;
+  return h > 0 ? Math.round(h * 100) / 100 : 0;
+}
+function bbAttIsOT(att){ return bbOtHoursMode() ? bbAttOtHours(att) > 0 : !!(att && att.ot); }
+function bbOtHourRate(perDay){ var r = getAttendanceRules(); return perDay / r.otShiftHours * (r.otBonusPct / 100); }
+function bbFmtHrs(h){ h = Math.round((Number(h) || 0) * 100) / 100; return (h % 1 ? h.toFixed(2).replace(/0$/, '') : String(h)) + 'h'; }
+function bbOtModeUI(){
+  var hrs = (document.getElementById('set-ot-mode') || {}).value === 'hours';
+  var show = function(id, on){ var e = document.getElementById(id); if (e) e.style.display = on ? '' : 'none'; };
+  show('set-ot-time-wrap', !hrs); show('set-ot-hours-wrap', hrs); show('set-ot-hours-note', hrs);
+  var l = document.getElementById('set-ot-pct-lbl'); if (l) l.textContent = hrs ? 'OT Rate (% of per-hour)' : 'OT Bonus (% of per-day)';
 }
 function getLateThreshold(){ return getAttendanceRules().lateThreshold; }
 function getOTThreshold(){ return getAttendanceRules().otThreshold; }
@@ -12340,11 +12631,16 @@ function saveAttendanceRules(){
   var ot = document.getElementById('set-ot-time').value || '21:00';
   var ldp = parseFloat(document.getElementById('set-late-pct').value);
   var obp = parseFloat(document.getElementById('set-ot-pct').value);
+  var omode = (document.getElementById('set-ot-mode') || {}).value === 'hours' ? 'hours' : 'time';
+  var oth = parseFloat((document.getElementById('set-ot-hours') || {}).value);
+  if (omode === 'hours' && !(oth > 0 && oth <= 24)) { toast('Duty ghante 1 se 24 ke beech daalein!', '#FF6B35'); return; }
   if(!db.settings) db.settings = {};
   db.settings.attendanceRules = {
     lateThreshold: lt, otThreshold: ot,
     lateDeductionPct: isNaN(ldp)?50:Math.max(0,ldp),
-    otBonusPct: isNaN(obp)?150:Math.max(0,obp)
+    otBonusPct: isNaN(obp)?150:Math.max(0,obp),
+    otMode: omode,
+    otShiftHours: oth > 0 ? oth : ((db.settings.attendanceRules || {}).otShiftHours || 9)
   };
   save();
   toast('✅ Late/OT rules saved! Naye rules agle check-in se apply honge.', '#00A878');
@@ -12360,6 +12656,9 @@ function renderAttendanceRulesUI(){
   if(otEl) otEl.value = r.otThreshold;
   if(ldpEl) ldpEl.value = r.lateDeductionPct;
   if(obpEl) obpEl.value = r.otBonusPct;
+  var omEl = document.getElementById('set-ot-mode'); if (omEl) omEl.value = r.otMode;
+  var ohEl = document.getElementById('set-ot-hours'); if (ohEl) ohEl.value = r.otShiftHours;
+  bbOtModeUI();
 }
 
 // Get owner-defined weekly off days (0=Sun,1=Mon,...,6=Sat)
@@ -12972,8 +13271,8 @@ async function staffCheckOut(id) {
   var today = new Date().toDateString();
   var now   = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:false});
   var att   = (s.attendance||[]).find(function(a){return new Date(a.date).toDateString()===today;});
-  if(att) { att.checkOut = now; att.ot = (now >= getOTThreshold()); }
-  save(); renderStaff(); toast(s.name+' checked out'+(att&&att.ot?' (OT!)':''));
+  if(att) { att.checkOut = now; att.ot = bbOtHoursMode() ? bbAttOtHours(att) > 0 : (now >= getOTThreshold()); }
+  save(); renderStaff(); toast(s.name+' checked out'+(att&&att.ot?(bbOtHoursMode()?' (OT '+bbFmtHrs(bbAttOtHours(att))+')':' (OT!)'):''));
 }
 
 // ── ADVANCE / LOAN ─────────────────────────────────────────
@@ -13142,18 +13441,18 @@ function renderSalarySheet() {
   var rows = db.staff.map(function(s){
     var basic  = s.salary||0;
     var perDay = basic / getWorkingDaysInMonth(yr, mo);
-    var present=0, late=0, ot=0;
+    var present=0, late=0, ot=0, otH=0;
     for(var d=1;d<=daysInMonth;d++){
       var dt = new Date(yr,mo,d).toDateString();
       if(isWeekOff(new Date(yr,mo,d))) continue;
       if(new Date(yr,mo,d)>today) continue;
       var att = (s.attendance||[]).find(function(a){return new Date(a.date).toDateString()===dt;});
-      if(att&&att.checkIn){ present++; if(att.late)late++; if(att.ot)ot++; }
+      if(att&&att.checkIn){ present++; if(att.late)late++; if(bbAttIsOT(att))ot++; otH+=bbAttOtHours(att); }
     }
     var absent     = Math.max(0, getWorkingDaysInMonth(yr, mo) - present);
     var absentDed  = absent * perDay;
     var lateDed    = late   * (perDay * (rules.lateDeductionPct/100));
-    var otBonus    = ot     * (perDay * (rules.otBonusPct/100));
+    var otBonus    = bbOtHoursMode() ? otH * bbOtHourRate(perDay) : ot * (perDay * (rules.otBonusPct/100));
     var advDed     = (s.advances||[]).filter(function(a){
       var ad=new Date(a.date); return ad.getFullYear()===yr&&ad.getMonth()===mo;
     }).reduce(function(sm,a){return sm+a.amount;},0);
@@ -13167,7 +13466,7 @@ function renderSalarySheet() {
       +'<td style="padding:10px 6px;text-align:center"><span style="background:#FEE2E2;color:#DC2626;padding:2px 8px;border-radius:20px;font-size:0.72rem;font-weight:700">'+absent+'</span></td>'
       +'<td style="padding:10px 6px;text-align:center;color:#D97706;font-size:0.78rem">-Rs.'+absentDed.toFixed(0)+'</td>'
       +'<td style="padding:10px 6px;text-align:center;color:#D97706;font-size:0.78rem">'+late+' (-Rs.'+lateDed.toFixed(0)+')</td>'
-      +'<td style="padding:10px 6px;text-align:center;color:#7C3AED;font-size:0.78rem">'+ot+' (+Rs.'+otBonus.toFixed(0)+')</td>'
+      +'<td style="padding:10px 6px;text-align:center;color:#7C3AED;font-size:0.78rem">'+(bbOtHoursMode()?bbFmtHrs(otH):ot)+' (+Rs.'+otBonus.toFixed(0)+')</td>'
       +'<td style="padding:10px 6px;text-align:center;color:#DC2626;font-size:0.78rem">-Rs.'+advDed+'</td>'
       +'<td style="padding:10px 8px;text-align:right"><span style="font-weight:800;font-size:0.95rem;color:#16A34A">Rs.'+net.toFixed(0)+'</span>'
       +'<div style="margin-top:4px;display:flex;gap:4px;justify-content:flex-end">'
@@ -13212,16 +13511,16 @@ function generatePayslip(staffId, mo, yr) {
   var daysInMonth = new Date(yr,mo+1,0).getDate();
   var today = new Date();
   var basic=s.salary||0, perDay=basic/getWorkingDaysInMonth(yr,mo);
-  var present=0,late=0,ot=0;
+  var present=0,late=0,ot=0,otH=0;
   for(var d=1;d<=daysInMonth;d++){
     var dt=new Date(yr,mo,d).toDateString();
     if(isWeekOff(new Date(yr,mo,d))) continue;
     if(new Date(yr,mo,d)>today) continue;
     var att=(s.attendance||[]).find(function(a){return new Date(a.date).toDateString()===dt;});
-    if(att&&att.checkIn){present++;if(att.late)late++;if(att.ot)ot++;}
+    if(att&&att.checkIn){present++;if(att.late)late++;if(bbAttIsOT(att))ot++;otH+=bbAttOtHours(att);}
   }
   var absent=Math.max(0,getWorkingDaysInMonth(yr,mo)-present);
-  var absentDed=absent*perDay, lateDed=late*(perDay*0.5), otBonus=ot*(perDay*1.5);
+  var absentDed=absent*perDay, lateDed=late*(perDay*0.5), otBonus=bbOtHoursMode()?otH*bbOtHourRate(perDay):ot*(perDay*1.5);
   var advDed=(s.advances||[]).filter(function(a){
     var ad=new Date(a.date);return ad.getFullYear()===yr&&ad.getMonth()===mo;
   }).reduce(function(sm,a){return sm+a.amount;},0);
@@ -13265,13 +13564,13 @@ function generatePayslip(staffId, mo, yr) {
     +'<div class="info-item"><label>Days Present</label><span style="color:#16A34A">'+present+' days</span></div>'
     +'<div class="info-item"><label>Absent Days</label><span style="color:#DC2626">'+absent+' days</span></div>'
     +'<div class="info-item"><label>Late Arrivals</label><span style="color:#D97706">'+late+' times</span></div>'
-    +'<div class="info-item"><label>Overtime Days</label><span style="color:#7C3AED">'+ot+' days</span></div>'
+    +'<div class="info-item"><label>'+(bbOtHoursMode()?'Overtime Hours':'Overtime Days')+'</label><span style="color:#7C3AED">'+(bbOtHoursMode()?bbFmtHrs(otH):ot+' days')+'</span></div>'
     +'<div class="info-item"><label>Per Day Rate</label><span>Rs.'+perDay.toFixed(0)+'</span></div>'
     +'</div>'
     +'<div class="earn-ded">'
     +'<div><div style="font-size:11px;font-weight:700;color:#16A34A;margin-bottom:8px;padding:6px;background:#F0FFF4;border-radius:8px">EARNINGS</div>'
     +'<table><tr><td class="tdr">Basic Salary</td><td class="tdr" style="text-align:right;font-weight:700">Rs.'+basic+'</td></tr>'
-    +(ot?'<tr><td class="tdr">Overtime Bonus ('+ot+' days)</td><td class="tdr" style="text-align:right;font-weight:700;color:#7C3AED">+Rs.'+otBonus.toFixed(0)+'</td></tr>':'')
+    +(ot?'<tr><td class="tdr">Overtime Bonus ('+(bbOtHoursMode()?bbFmtHrs(otH):ot+' days')+')</td><td class="tdr" style="text-align:right;font-weight:700;color:#7C3AED">+Rs.'+otBonus.toFixed(0)+'</td></tr>':'')
     +'</table></div>'
     +'<div><div style="font-size:11px;font-weight:700;color:#DC2626;margin-bottom:8px;padding:6px;background:#FFF0F0;border-radius:8px">DEDUCTIONS</div>'
     +'<table>'
@@ -13487,7 +13786,7 @@ function showAttendanceModal() {
       +'<td style="padding:8px;font-size:0.75rem">'+(att&&att.checkIn?att.checkIn:'—')+'</td>'
       +'<td style="padding:8px;font-size:0.75rem">'+(att&&att.checkOut?att.checkOut:'—')+'</td>'
       +'<td style="padding:8px">'+(att&&att.late?'<span style="background:#FEF3C7;color:#D97706;font-size:0.68rem;padding:2px 6px;border-radius:10px;font-weight:700">Late</span>':'')
-      +(att&&att.ot?'<span style="background:#EDE9FE;color:#7C3AED;font-size:0.68rem;padding:2px 6px;border-radius:10px;font-weight:700">OT</span>':'')
+      +(att&&att.ot?'<span style="background:#EDE9FE;color:#7C3AED;font-size:0.68rem;padding:2px 6px;border-radius:10px;font-weight:700">OT'+(bbOtHoursMode()?' '+bbFmtHrs(bbAttOtHours(att)):'')+'</span>':'')
       +(att&&att.locationFlag?'<span style="background:#FEE2E2;color:#DC2626;font-size:0.68rem;padding:2px 6px;border-radius:10px;font-weight:700" title="'+(att.checkInDistance||'?')+'m door se check-in hua">📍 Far</span>':'')+'</td>'
       +'<td style="padding:8px">'+(att&&att.checkIn?'<span class="badge-in">Present</span>':'<span class="badge-out">Absent</span>')+'</td>'
       +'</tr>';
@@ -13531,6 +13830,8 @@ function showBackdateModal(staffId) {
     +'<div class="form-group" style="flex:1"><label class="form-label">Check Out</label>'
     +'<input class="form-inp" id="bd-out" type="time" value="21:00"/></div>'
     +'</div>'
+    +(bbOtHoursMode() ? '<div class="form-group"><label class="form-label">OT Ghante (manual) <span style="font-weight:400;opacity:0.6">khaali = auto</span></label>'
+      +'<input class="form-inp" id="bd-ot" type="number" min="0" max="24" step="0.25" placeholder="auto"/></div>' : '')
     +'<div class="form-group"><label class="form-label">Reason / Note</label>'
     +'<input class="form-inp" id="bd-note" placeholder="e.g. Forgot to mark, system error..."/></div>'
     +'<button class="btn btn-primary btn-full" data-sid="'+staffId+'" onclick="saveBackdate(this.dataset.sid)">Save Attendance</button>'
@@ -13564,6 +13865,8 @@ function saveBackdate(staffId) {
   var checkIn = document.getElementById('bd-in').value;
   var checkOut= document.getElementById('bd-out').value;
   var note    = (document.getElementById('bd-note').value||'').trim();
+  var bdOtEl  = document.getElementById('bd-ot');
+  var bdOtMan = (bdOtEl && bdOtEl.value !== '') ? Math.max(0, parseFloat(bdOtEl.value) || 0) : null;
   if(!date) { toast('Date select karo!','#FF6B35'); return; }
 
   function commit() {
@@ -13580,10 +13883,12 @@ function saveBackdate(staffId) {
       leave:    status==='leave',
       late:     checkIn > getLateThreshold(),
       ot:       checkOut >= getOTThreshold(),
+      otManualHours: bdOtMan,
       note:     note,
       editedBy: currentRole || 'owner',
       editedAt: new Date().toISOString()
     };
+    if (bbOtHoursMode()) record.ot = record.checkIn ? bbAttOtHours(record) > 0 : false;
     if(existing) {
       Object.assign(existing, record);
     } else {
@@ -13709,17 +14014,17 @@ function getLaborCostData() {
   var totalPayroll = 0;
   (db.staff||[]).forEach(function(s){
     var basic=s.salary||0, perDay=basic/getWorkingDaysInMonth(yr,mo);
-    var present=0,late=0,ot=0;
+    var present=0,late=0,ot=0,otH=0;
     for(var d=1;d<=daysInMonth;d++){
       var dt=new Date(yr,mo,d).toDateString();
       if(isWeekOff(new Date(yr,mo,d))) continue;
       if(new Date(yr,mo,d)>today) continue;
       var att=(s.attendance||[]).find(function(a){return new Date(a.date).toDateString()===dt;});
-      if(att&&att.checkIn){present++;if(att.late)late++;if(att.ot)ot++;}
+      if(att&&att.checkIn){present++;if(att.late)late++;if(bbAttIsOT(att))ot++;otH+=bbAttOtHours(att);}
     }
     var absent=Math.max(0,getWorkingDaysInMonth(yr,mo)-present);
     var advDed=(s.advances||[]).filter(function(a){var ad=new Date(a.date);return ad.getFullYear()===yr&&ad.getMonth()===mo;}).reduce(function(sm,a){return sm+a.amount;},0);
-    var net=Math.max(0,basic-(absent*perDay)-(late*perDay*0.5)-advDed+(ot*perDay*1.5));
+    var net=Math.max(0,basic-(absent*perDay)-(late*perDay*0.5)-advDed+(bbOtHoursMode()?otH*bbOtHourRate(perDay):ot*perDay*1.5));
     totalPayroll+=net;
   });
   var monthRevenue=(db.orders||[]).filter(function(o){
@@ -13736,17 +14041,17 @@ function waPayslip(staffId, mo, yr) {
   var basic=s.salary||0, perDay=basic/getWorkingDaysInMonth(yr,mo);
   var daysInMonth=new Date(yr,mo+1,0).getDate();
   var today=new Date();
-  var present=0,late=0,ot=0;
+  var present=0,late=0,ot=0,otH=0;
   for(var d=1;d<=daysInMonth;d++){
     var dt=new Date(yr,mo,d).toDateString();
     if(isWeekOff(new Date(yr,mo,d))) continue;
     if(new Date(yr,mo,d)>today) continue;
     var att=(s.attendance||[]).find(function(a){return new Date(a.date).toDateString()===dt;});
-    if(att&&att.checkIn){present++;if(att.late)late++;if(att.ot)ot++;}
+    if(att&&att.checkIn){present++;if(att.late)late++;if(bbAttIsOT(att))ot++;otH+=bbAttOtHours(att);}
   }
   var absent=Math.max(0,getWorkingDaysInMonth(yr,mo)-present);
   var advDed=(s.advances||[]).filter(function(a){var ad=new Date(a.date);return ad.getFullYear()===yr&&ad.getMonth()===mo;}).reduce(function(sm,a){return sm+a.amount;},0);
-  var net=Math.max(0,basic-(absent*perDay)-(late*perDay*0.5)-advDed+(ot*perDay*1.5));
+  var net=Math.max(0,basic-(absent*perDay)-(late*perDay*0.5)-advDed+(bbOtHoursMode()?otH*bbOtHourRate(perDay):ot*perDay*1.5));
   var info=(db.settings&&db.settings.restInfo)||{};
   var msg = 'Salary Slip - '+FULL_MONTHS[mo]+' '+yr+'\n'
     +(info.name||'Restaurant')+'\n\n'
@@ -13756,7 +14061,7 @@ function waPayslip(staffId, mo, yr) {
     +'Days Present: '+present+'/'+WORKING_DAYS+'\n'
     +(absent?'Absent Deduction: -Rs.'+Math.round(absent*perDay)+'\n':'')
     +(late?'Late Fine: -Rs.'+Math.round(late*perDay*0.5)+'\n':'')
-    +(ot?'Overtime Bonus: +Rs.'+Math.round(ot*perDay*1.5)+'\n':'')
+    +(ot?'Overtime Bonus'+(bbOtHoursMode()?' ('+bbFmtHrs(otH)+')':'')+': +Rs.'+Math.round(bbOtHoursMode()?otH*bbOtHourRate(perDay):ot*perDay*1.5)+'\n':'')
     +(advDed?'Advance Recovery: -Rs.'+advDed+'\n':'')
     +'---\n'
     +'NET SALARY: Rs.'+Math.round(net)+'\n\n'
@@ -13797,6 +14102,8 @@ function quickEditAtt(staffId, dateStr) {
     +'<div style="flex:1"><label style="font-size:0.72rem;font-weight:700;color:#6B7A99;display:block;margin-bottom:4px">CHECK OUT</label>'
     +'<input class="form-inp" id="qa-out" type="time" value="'+curOut+'"/></div>'
     +'</div>'
+    +(bbOtHoursMode() ? '<div style="margin-bottom:12px"><label style="font-size:0.72rem;font-weight:700;color:#6B7A99;display:block;margin-bottom:4px">OT GHANTE (MANUAL) <span style="font-weight:400">— khaali = auto'+(att&&att.checkIn&&att.checkOut?' ('+bbFmtHrs(bbHasManualOt(att)?bbAttOtHours(Object.assign({},att,{otManualHours:null})):bbAttOtHours(att))+')':'')+'</span></label>'
+      +'<input class="form-inp" id="qa-ot" type="number" min="0" max="24" step="0.25" placeholder="auto" value="'+(bbHasManualOt(att)?Number(att.otManualHours):'')+'"/></div>' : '')
     +'<div style="margin-bottom:12px"><label style="font-size:0.72rem;font-weight:700;color:#6B7A99;display:block;margin-bottom:4px">REASON / NOTE</label>'
     +'<input class="form-inp" id="qa-note" placeholder="Optional reason..." value="'+(att&&att.note?esc(att.note):'')+'"/></div>'
     +'<div style="display:flex;gap:8px">'
@@ -13833,6 +14140,8 @@ function saveQuickAtt(staffId, dateStr) {
   var checkIn  = (document.getElementById('qa-in')  ? document.getElementById('qa-in').value  : '09:00');
   var checkOut = (document.getElementById('qa-out') ? document.getElementById('qa-out').value : '21:00');
   var note     = (document.getElementById('qa-note')? document.getElementById('qa-note').value.trim() : '');
+  var qaOtEl   = document.getElementById('qa-ot');
+  var qaOtMan  = (qaOtEl && qaOtEl.value !== '') ? Math.max(0, parseFloat(qaOtEl.value) || 0) : null;
 
   function commit() {
     var s = db.staff.find(function(x){return x.id===staffId;}); if(!s) return;
@@ -13852,11 +14161,13 @@ function saveQuickAtt(staffId, dateStr) {
       halfDay:  status==='halfday',
       late:     checkIn > getLateThreshold(),
       ot:       status==='present' && checkOut >= getOTThreshold(),
+      otManualHours: status==='present' ? qaOtMan : null,
       note:     note || ('Backdated - '+status),
       editedBy: currentRole || 'owner',
       editedAt: new Date().toISOString()
     };
 
+    if (bbOtHoursMode()) record.ot = status==='present' && bbAttOtHours(record) > 0;
     if(status==='leave') {
       s.attendance = s.attendance.filter(function(a){return new Date(a.date).toDateString()!==dtString;});
       s.leaves.push({date:isoDate, type:'Backdated', reason:note||'Backdated leave'});
@@ -14979,6 +15290,29 @@ function btPadRow(left, right) {
 }
 
 function btDash() { return '-'.repeat(btCols()); }
+
+// Bill item table for the thermal printer: Item | Qty | Rate | Amount.
+// A name too long for the Item column goes on its own line, with the
+// numbers on the line under it.
+function btItemW(){ return btCols() >= 48 ? { q:6, r:10, a:11 } : { q:3, r:8, a:9 }; }
+function btPadL(t, w){ t = String(t); return t.length >= w ? t : ' '.repeat(w - t.length) + t; }
+function btItemHead(){
+  var w = btItemW(), dw = btCols() - w.q - w.r - w.a;
+  return 'Item'.padEnd(dw) + btPadL('Qty', w.q) + btPadL('Rate', w.r) + btPadL('Amount', w.a);
+}
+function btItemLines(i){
+  var w = btItemW(), cols = btCols(), dw = cols - w.q - w.r - w.a;
+  var nums = btPadL(Number(i.qty) || 1, w.q) + btPadL((Number(i.price) || 0).toFixed(2), w.r) + btPadL(((Number(i.price) || 0) * (Number(i.qty) || 1)).toFixed(2), w.a);
+  // Word-wrap the name inside the Item column; the numbers stay on line 1.
+  var max = dw - 1, parts = [], cur = '';
+  String(i.name || 'Item').split(/\s+/).forEach(function(wd){
+    while (wd.length > max) { if (cur) { parts.push(cur); cur = ''; } parts.push(wd.substring(0, max)); wd = wd.substring(max); }
+    if (!wd) return;
+    if (!cur) cur = wd; else if ((cur + ' ' + wd).length <= max) cur += ' ' + wd; else { parts.push(cur); cur = wd; }
+  });
+  if (cur || !parts.length) parts.push(cur);
+  return parts.map(function(t, k){ return k === 0 ? t.padEnd(dw) + nums : t; });
+}
 function btEqual(){ return '='.repeat(btCols()); }
 
 function btEncode(text) { return new TextEncoder().encode(text); }
@@ -15354,21 +15688,26 @@ async function btPrintBill(orderId) {
   if(info.phone)   sections.push({center:true, text:'Ph: '+info.phone});
   if(info.gst)   sections.push({center:true, text:'GST: '+info.gst});
   if(info.fssai) sections.push({center:true, text:'FSSAI: '+info.fssai});
+  // Same layout as the normal (browser) printed bill.
   sections.push({left:true, line:true});
-  sections.push({left:true, text:btPadRow('RECEIPT',displayBillNo(o)), bold:true});
-  sections.push({left:true, text:btPadRow(fmtDate(o.date), fmtTime(o.date))});
-  if(o.tableName) sections.push({left:true, text:o.tableName, bold:true});
-  if(cust) sections.push({left:true, text:'Customer: '+cust.name});
+  sections.push({center:true, text:'TAX INVOICE', bold:true});
+  sections.push({center:true, text:'Order '+displayBillNo(o)});
+  sections.push({center:true, text:fmtDate(o.date)+' '+fmtTime(o.date)});
+  if(o.tableName) sections.push({center:true, text:o.tableName, bold:true});
+  if(cust) sections.push({center:true, text:'Customer: '+cust.name});
   sections.push({left:true, line:true});
-  sections.push({left:true, text:btPadRow('ITEM','AMT'), bold:true});
+  sections.push({left:true, text:btItemHead(), bold:true});
+  sections.push({left:true, line:true});
   o.items.forEach(function(i) {
-    sections.push({left:true, text:btPadRow(i.qty+'x '+i.name,'Rs.'+( i.price*i.qty).toFixed(2))});
+    btItemLines(i).forEach(function(t){ sections.push({left:true, text:t}); });
   });
-  sections.push({left:true, line:true});
-  sections.push({left:true, text:btPadRow('Subtotal','Rs.'+o.subtotal.toFixed(2))});
-  if(o.tax) getGSTBreakdown(o).forEach(function(g){ sections.push({left:true, text:btPadRow(g.name+' ('+g.pct.toFixed(1).replace(/\.0$/,'')+'%)','Rs.'+g.amt.toFixed(2))}); });
-  if(o.discount) sections.push({left:true, text:btPadRow('Discount','-Rs.'+o.discount.toFixed(2))});
   sections.push({left:true, dblLine:true});
+  sections.push({left:true, text:btPadRow('Subtotal','Rs.'+o.subtotal.toFixed(2))});
+  if(o.discount) {
+    sections.push({left:true, text:btPadRow('Discount','-Rs.'+o.discount.toFixed(2))});
+    sections.push({left:true, text:btPadRow('Taxable Value','Rs.'+((Number(o.subtotal)||0)-(Number(o.discount)||0)).toFixed(2))});
+  }
+  if(o.tax) getGSTBreakdown(o).forEach(function(g){ sections.push({left:true, text:btPadRow(g.name+' ('+g.pct.toFixed(1).replace(/\.0$/,'')+'%)','Rs.'+g.amt.toFixed(2))}); });
   sections.push({left:true, text:btPadRow('TOTAL','Rs.'+o.total.toFixed(2)), bold:true, dbl:true});
   sections.push({left:true, line:true});
   sections.push({center:true, text:info.msg||'Thank you! Visit again :)'});
