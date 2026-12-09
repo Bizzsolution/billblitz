@@ -1155,7 +1155,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.09-2</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.09-3</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -1907,6 +1907,18 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
           <option value="normal">🖨️ Normal Print (Browser) sirf</option>
           <option value="both" selected>✅ Dono (Bluetooth + Normal Print)</option>
         </select>
+      </div>
+    </div>
+
+    <!-- Direct Print (per device) -->
+    <div class="card" style="margin-bottom:10px" data-notr>
+      <div class="card-header"><div class="card-title">⚡ Direct Print (preview skip)</div><span class="badge badge-blue">Is device par</span></div>
+      <div class="card-body">
+        <label style="display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer">
+          <span style="font-size:0.85rem;font-weight:700">Print dabate hi seedha print · phir apne aap wapas</span>
+          <input type="checkbox" id="set-direct-print" style="width:22px;height:22px;flex-shrink:0" onchange="bbSetDirectPrint(this.checked)">
+        </label>
+        <div style="font-size:0.74rem;color:#6B7A99;margin-top:8px;line-height:1.5">Normal printer (computer / thermal) ke liye. App ka print preview aur Close step nahi aayega. Chrome ka print dialog bhi hatana ho to BillBlitz ko <b>--kiosk-printing</b> wale Chrome shortcut se kholein. Bluetooth print par koi asar nahi.</div>
       </div>
     </div>
 
@@ -5080,12 +5092,40 @@ function printBill(orderId){
   }
   overlay.innerHTML = html;
   overlay.style.display = 'block';
+  bbDirectPrintKick();
 }
 
 function closePrintOverlay(){
   var overlay = document.getElementById('print-overlay');
   if(overlay){ overlay.style.display = 'none'; overlay.innerHTML = ''; }
 }
+
+// ⚡ Direct Print — saved PER DEVICE (this computer only), default OFF.
+// ON: bill / KOT print skips the app's own preview (prints straight away)
+// and the preview closes by itself after printing, so staff land back on
+// the same screen. With the Chrome "--kiosk-printing" shortcut the browser
+// print dialog is skipped too → 1 click. OFF = exactly the old behaviour.
+var _bbDirectPrinting = false;
+function bbDirectPrintOn(){ try { return localStorage.getItem('bb-direct-print') === '1'; } catch(e){ return false; } }
+function bbSetDirectPrint(on){
+  try { localStorage.setItem('bb-direct-print', on ? '1' : '0'); } catch(e){}
+  toast(on ? '⚡ Direct Print ON (sirf is device par)' : 'Direct Print OFF', on ? '#00A878' : '#6B7A99');
+}
+function bbDirectPrintKick(){
+  if (!bbDirectPrintOn()) return;
+  _bbDirectPrinting = true;
+  setTimeout(function(){
+    // Preview closes on 'afterprint' (fires once printing is done). No
+    // timer fallback on purpose: closing too early could print a blank page.
+    try { window.print(); } catch(e){}
+  }, 150);
+}
+function bbDirectPrintDone(){
+  if (!_bbDirectPrinting) return;
+  _bbDirectPrinting = false;
+  closePrintOverlay();
+}
+window.addEventListener('afterprint', function(){ setTimeout(bbDirectPrintDone, 200); });
 
 
 function doInstallPWA() {
@@ -5581,6 +5621,8 @@ function renderSettingsPage(){
   if(gstManualGroup) gstManualGroup.style.display = (gstCfg.mode === 'manual') ? '' : 'none';
   var pmSel = document.getElementById('printer-mode-sel');
   if(pmSel) pmSel.value = db.settings?.printerMode || 'both';
+  var dpChk = document.getElementById('set-direct-print');
+  if(dpChk) dpChk.checked = bbDirectPrintOn();
   var op = document.getElementById('set-owner-phone');
   if(op) op.value = db.settings?.ownerPhone || '';
   const info = db.settings?.restInfo || {};
@@ -7443,6 +7485,7 @@ function printKOTRoundViaOverlay(items, roundNum) {
   if (!overlay) { overlay = document.createElement('div'); overlay.id = 'print-overlay'; document.body.appendChild(overlay); }
   overlay.innerHTML = html;
   overlay.style.display = 'block';
+  bbDirectPrintKick();
 }
 
 // ── KOT REPRINT ──────────────────────────────────────────────
@@ -7681,6 +7724,7 @@ function printKotEditOverlay(changes, reason) {
   if (!overlay) { overlay = document.createElement('div'); overlay.id = 'print-overlay'; document.body.appendChild(overlay); }
   overlay.innerHTML = html;
   overlay.style.display = 'block';
+  bbDirectPrintKick();
 }
 
 function notifyOwnerKotEdit(changes, reason) {
