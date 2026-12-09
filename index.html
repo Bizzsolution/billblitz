@@ -1155,7 +1155,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.09-1</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.09-2</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -4902,6 +4902,25 @@ function checkPin(){
 // customer pays at the counter, Cashier confirms payment & clears the table.
 // tableAction()/roomAction() call this directly when deciding whether to
 // render those two buttons at all.
+// Collect Payment is ONLY for Owner and Cashier (never Order Manager / Kitchen).
+function bbCanCollectPayment() { return currentRole === 'owner' || currentRole === 'cashier'; }
+// Table/room whose open (unpaid) bill is this order — for Collect Payment.
+function bbBillLocation(o) {
+  if (!o) return null;
+  var t = (db.tables || []).find(function(x){ return x.orderId === o.id; });
+  if (t) return { id: t.id, kind: 'table' };
+  var r = (db.rooms || []).find(function(x){ return x.orderId === o.id; });
+  return r ? { id: r.id, kind: 'room' } : null;
+}
+// Dashboard → Active: a table/room whose bill is generated opens the same
+// bill screen (Print / Share / Return / Collect Payment / Close).
+function bbOpenActiveLoc(kind, id) {
+  var list = kind === 'room' ? (db.rooms || []) : (db.tables || []);
+  var t = list.find(function(x){ return x.id === id; });
+  var o = (t && t.status === 'bill' && t.orderId) ? (db.orders || []).find(function(x){ return x.id === t.orderId; }) : null;
+  if (o) { showBillReceipt(o); return; }
+  if (kind === 'room') roomAction(id); else tableAction(id);
+}
 function canClearTableOrRoom() {
   if (currentRole === 'order_manager') return !!(db.settings && db.settings.orderManagerCanClearTable);
   return true; // owner/cashier/unrestricted roles always could already
@@ -6772,7 +6791,7 @@ function renderDashboardOrders() {
     el.innerHTML = activeLocs.length ? activeLocs.map(function(loc) {
       var statusLabel = loc.status === 'bill' ? 'Bill Pending' : 'Occupied';
       var statusColor = loc.status === 'bill' ? '#DC2626' : '#D97706';
-      return '<div class="list-row" onclick="' + (loc.icon==='🪑' ? 'tableAction' : 'roomAction') + '(\'' + loc.id + '\')">'
+      return '<div class="list-row" onclick="bbOpenActiveLoc(\'' + (loc.icon==='🪑' ? 'table' : 'room') + '\',\'' + loc.id + '\')">'
         + '<div class="list-icon" style="background:#FEF3C7;color:' + statusColor + '">' + loc.icon + '</div>'
         + '<div class="list-main"><div class="list-title">' + esc(loc.name) + '</div><div class="list-sub">' + loc.itemCount + ' items · <span style="color:' + statusColor + ';font-weight:700">' + statusLabel + '</span></div></div>'
         + '<div class="list-right"><div style="font-weight:800;color:#FF6B35">' + fmt(loc.total) + '</div></div>'
@@ -8829,7 +8848,9 @@ function showBillReceipt(o){
       <button class="btn btn-gold" data-oid="${o.id}" onclick="bbShareBillToggle(this.dataset.oid)">📤 Share Bill</button>
       <button class="btn btn-sm" style="background:rgba(220,38,38,0.15);color:#EF4444" onclick="showReturnItemModal('${o.id}')">↩️ Return Item</button>
       <button class="btn btn-outline" onclick="closeModal()">Close</button>
-    </div>`;
+    </div>
+    ${(function(){ var loc = (o.payment === 'pending' && bbCanCollectPayment()) ? bbBillLocation(o) : null;
+      return loc ? `<button class="btn btn-full" style="margin-top:10px;padding:13px;background:linear-gradient(135deg,#16A34A,#15803D);color:#fff;font-weight:800" data-lid="${esc(loc.id)}" data-kind="${loc.kind}" onclick="closeModal();showPaymentModeModal(this.dataset.lid,this.dataset.kind)">💰 Collect Payment</button>` : ''; })()}`;
   openModal();
 }
 
@@ -12157,8 +12178,7 @@ function tableAction(tableId) {
       '<div style="font-size:0.75rem;color:#6B7A99;margin-top:2px">'+t.capacity+' seats</div>'+
       '</div>'+
       '<div style="display:flex;flex-direction:column;gap:8px">'+
-      '<button class="btn btn-primary btn-full" data-tid="'+t.id+'" data-tname="'+esc(t.name)+'" onclick="closeModal();startManualTableBilling(this.dataset.tid,this.dataset.tname)">➕ Start Billing (Manual)</button>'+
-      qrBtn+
+      '<button class="btn btn-primary btn-full" data-tid="'+t.id+'" data-tname="'+esc(t.name)+'" onclick="closeModal();startManualTableBilling(this.dataset.tid,this.dataset.tname)">➕ Start Billing</button>'+
       '</div>';
     openModal();
   } else {
@@ -12190,7 +12210,7 @@ function tableAction(tableId) {
       (t.status==='occupied'?'<button class="btn btn-green btn-full" data-tid="'+t.id+'" data-tname="'+esc(t.name)+'" onclick="quickGenerateBillForTable(this.dataset.tid,this.dataset.tname)">🧾 Generate Bill</button>':'')+
       qrBtn2+
       (o?getBillPrintButtonFullHtml(o.id):'')+
-      (o&&canClearTableOrRoom()?'<button class="btn btn-outline btn-full" onclick="closeModal();showPaymentModeModal(\''+t.id+'\',\'table\')">💰 Collect Payment</button>':'')+
+      (o&&bbCanCollectPayment()?'<button class="btn btn-outline btn-full" onclick="closeModal();showPaymentModeModal(\''+t.id+'\',\'table\')">💰 Collect Payment</button>':'')+
       (canClearTableOrRoom()?'<button class="btn btn-red btn-full" onclick="closeModal();clearTable(\''+t.id+'\')">🗑️ Clear Table</button>':'')+
       '</div>';
     openModal();
@@ -12223,6 +12243,7 @@ function startManualTableBilling(tableId, tableName) {
 // navigate away and get stuck) AND the payment-method buttons on the SAME
 // screen. Nothing is "done" until one of Cash/Card/UPI is actually tapped.
 function showPaymentModeModal(id, kind) {
+  if (!bbCanCollectPayment()) { toast('🔒 Payment sirf Owner / Cashier collect kar sakte hain.', '#FF6B35'); return; }
   var collection = kind === 'room' ? db.rooms : db.tables;
   var t = collection.find(function(x){ return x.id === id; });
   if (!t) return;
@@ -12264,6 +12285,7 @@ function showPaymentModeModal(id, kind) {
 }
 
 function confirmPaymentReceived(id, kind, payment) {
+  if (!bbCanCollectPayment()) { toast('🔒 Payment sirf Owner / Cashier collect kar sakte hain.', '#FF6B35'); return; }
   var collection = kind === 'room' ? db.rooms : db.tables;
   var t = collection.find(function(x){ return x.id === id; });
   if (!t) return;
@@ -12525,7 +12547,7 @@ function roomAction(roomId) {
       (r.status==='occupied'?'<button class="btn btn-green btn-full" data-rid="'+r.id+'" data-rname="'+esc(r.name)+'" onclick="quickGenerateBillForRoom(this.dataset.rid,this.dataset.rname)">🧾 Generate Bill</button>':'')+
       qrBtn2+
       (o?getBillPrintButtonFullHtml(o.id):'')+
-      (o&&canClearTableOrRoom()?'<button class="btn btn-outline btn-full" onclick="closeModal();showPaymentModeModal(\''+r.id+'\',\'room\')">💰 Collect Payment</button>':'')+
+      (o&&bbCanCollectPayment()?'<button class="btn btn-outline btn-full" onclick="closeModal();showPaymentModeModal(\''+r.id+'\',\'room\')">💰 Collect Payment</button>':'')+
       (canClearTableOrRoom()?'<button class="btn btn-red btn-full" onclick="closeModal();clearRoom(\''+r.id+'\')">🗑️ Clear Room</button>':'')+
       '</div>';
     openModal();
