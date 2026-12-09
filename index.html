@@ -2732,7 +2732,7 @@ var _cloudPushKeys = ['tables','rooms','expenses','purchases','inventory','staff
 
 function scheduleSharedDataPush() {
   if (_cloudPushDebounce) clearTimeout(_cloudPushDebounce);
-  _cloudPushDebounce = setTimeout(function(){ pushSharedDataToCloud(); }, 1200);
+  _cloudPushDebounce = setTimeout(function(){ pushSharedDataToCloud(); }, 600);
 }
 
 var _lastPushedSnapshot = {}; // per-collection "what we last successfully pushed" — used to avoid re-pushing unchanged (possibly stale) local data and overwriting a newer update from another device
@@ -2771,7 +2771,7 @@ function scheduleLiveOrderSync() {
 // merged into the previous customer's paid items.
 function scheduleLiveOrderPushOnly() {
   if (_liveOrderSyncTimer) clearTimeout(_liveOrderSyncTimer);
-  _liveOrderSyncTimer = setTimeout(pushLiveOrdersToCloud, 1200);
+  _liveOrderSyncTimer = setTimeout(pushLiveOrdersToCloud, 600);
 }
 
 // ── SYNC FIX: merge, don't overwrite ─────────────────────────────
@@ -2828,6 +2828,26 @@ function bbReplaceTableOrders(next){
 }
 var _liveRetryTimer = null;
 
+// The table/room open on THIS device was billed or cleared on ANOTHER device.
+// If nothing was added here since, close it here too — otherwise this
+// device keeps showing the old customer's items and, on the next table
+// switch, sends that old cart back to the cloud (the next customer at that
+// table then saw the previous customer's items).
+function bbCartCoreSig(c){ return c ? bbCartSig(c.items) + '#' + (c.kotRound || 0) : ''; }
+function bbCloseLiveTableIfRemoved(baseMap, nowMap){
+  var cur = order.tableId;
+  if (!cur || !baseMap || !(cur in baseMap) || (nowMap && (cur in nowMap))) return false;
+  syncCurrentOrderIntoTableOrders();
+  if (bbCartCoreSig(tableOrders[cur]) !== bbCartCoreSig(baseMap[cur])) return false; // edited here meanwhile — keep it
+  var nm = order.tableName || 'Table';
+  delete tableOrders[cur];
+  order = {items:[],customerId:'',tableId:null,tableName:'',kotSent:{},kotRound:0,kotHistory:[],taxManuallySet:false};
+  var lbl = document.getElementById('billing-table-name'); if (lbl) { lbl.textContent = ''; lbl.style.display = 'none'; }
+  if (currentPage === 'billing') renderOrderItems();
+  toast('🧾 ' + nm + ' ka bill / clear doosre device par ho gaya — yahan se bhi hata diya', '#2563EB');
+  return true;
+}
+
 async function pushLiveOrdersToCloud() {
   if (!isFirebaseReady || !firestoreDb || !restaurantId) return;
   if (!hasHydratedFromCloud) return; // same safety gate as the other shared collections
@@ -2843,6 +2863,7 @@ async function pushLiveOrdersToCloud() {
       tx.set(ref, { data: merged, _updatedAt: new Date().toISOString() }, { merge: false });
     });
     _lastPushedSnapshot.tableOrders = JSON.stringify(merged);
+    bbCloseLiveTableIfRemoved(sent, merged);
     // Take in what other devices changed, keeping any edit made here meanwhile.
     var next = bbMerge3Map(sent, tableOrders, merged);
     if (order.tableId) { if (tableOrders[order.tableId]) next[order.tableId] = tableOrders[order.tableId]; else delete next[order.tableId]; }
@@ -2890,6 +2911,7 @@ function listenToLiveOrdersSync() {
     // (they get pushed next); everything else follows the cloud. The ONE
     // table/room open in billing here always stays as authored locally.
     var incoming = docData.data, _staleDropped = false;
+    bbCloseLiveTableIfRemoved(baseJson ? JSON.parse(baseJson) : {}, incoming);
     var next = bbMerge3Map(baseJson ? JSON.parse(baseJson) : {}, tableOrders, incoming);
     if (order.tableId) { if (tableOrders[order.tableId]) next[order.tableId] = tableOrders[order.tableId]; else delete next[order.tableId]; }
     Object.keys(next).forEach(function(tid) {
