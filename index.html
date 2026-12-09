@@ -2810,17 +2810,68 @@ function bbMerge3Arr(base, local, remote){
   });
   return out;
 }
+// Two devices editing the SAME table's cart at once: merge item by item
+// (each side's added / changed / removed items are kept), instead of one
+// whole cart replacing the other.
+function bbItemKey(i){ return String(i && (i.menuId || i.name) || ''); }
+function bbMergeCart(base, local, remote){
+  base = base || {}; local = local || {}; remote = remote || {};
+  var B = {}, L = {}, R = {};
+  (base.items || []).forEach(function(i){ B[bbItemKey(i)] = JSON.stringify(i); });
+  (local.items || []).forEach(function(i){ L[bbItemKey(i)] = i; });
+  (remote.items || []).forEach(function(i){ R[bbItemKey(i)] = i; });
+  var items = [], seen = {};
+  function pick(k){
+    if (seen[k]) return; seen[k] = 1;
+    var lc = JSON.stringify(L[k]) !== (B[k] === undefined ? undefined : B[k]);
+    if (B[k] === undefined) lc = (k in L);
+    var v = lc ? L[k] : R[k];
+    if (v !== undefined) items.push(v);
+  }
+  (remote.items || []).forEach(function(i){ pick(bbItemKey(i)); });
+  (local.items || []).forEach(function(i){ pick(bbItemKey(i)); });
+  var out = {};
+  [remote, local].forEach(function(src){ Object.keys(src).forEach(function(f){ out[f] = src[f]; }); });
+  Object.keys(out).forEach(function(f){
+    if (f === 'items' || f === 'kotSent' || f === 'kotRound' || f === 'kotHistory') return;
+    out[f] = JSON.stringify(local[f]) !== JSON.stringify(base[f]) ? local[f] : remote[f];
+  });
+  out.items = items;
+  var ks = {}; [remote.kotSent || {}, local.kotSent || {}].forEach(function(m){ Object.keys(m).forEach(function(k){ ks[k] = Math.max(ks[k] || 0, Number(m[k]) || 0); }); });
+  out.kotSent = ks;
+  out.kotRound = Math.max(Number(remote.kotRound) || 0, Number(local.kotRound) || 0);
+  var lh = local.kotHistory || [], rh = remote.kotHistory || [];
+  out.kotHistory = (lh.length > rh.length ? lh : rh).slice();
+  return out;
+}
 // Same, for maps keyed by table/room id (live carts).
 function bbMerge3Map(base, local, remote){
   base = base || {}; local = local || {}; remote = remote || {};
   var out = {}, keys = {};
   [base, local, remote].forEach(function(m){ Object.keys(m).forEach(function(k){ keys[k] = 1; }); });
   Object.keys(keys).forEach(function(k){
-    var changedHere = JSON.stringify(local[k]) !== JSON.stringify(base[k]);
-    var v = changedHere ? local[k] : remote[k];
+    var b = JSON.stringify(base[k]);
+    var changedHere = JSON.stringify(local[k]) !== b;
+    var changedThere = JSON.stringify(remote[k]) !== b;
+    var v;
+    if (changedHere && changedThere && local[k] && remote[k]) v = bbMergeCart(base[k], local[k], remote[k]); // both edited this table
+    else v = changedHere ? local[k] : remote[k];
     if (v !== undefined) out[k] = v;
   });
   return out;
+}
+// Put a (merged) cart into the live billing screen of THIS device, so the
+// open table shows what the other device added.
+function bbLoadCartIntoOrder(cart){
+  if (!cart || !order.tableId) return;
+  var before = bbCartCoreSig({ items: order.items, kotRound: order.kotRound });
+  order.items = (cart.items || []).map(normalizeCartItem);
+  order.kotSent = Object.assign({}, cart.kotSent || {});
+  order.kotRound = cart.kotRound || 0;
+  order.kotHistory = (cart.kotHistory || []).slice();
+  if (cart.customerId !== undefined) order.customerId = cart.customerId || '';
+  if (cart.taxManuallySet !== undefined) order.taxManuallySet = cart.taxManuallySet || false;
+  if (bbCartCoreSig(cart) !== before && currentPage === 'billing') { renderOrderItems(); }
 }
 function bbReplaceTableOrders(next){
   Object.keys(tableOrders).forEach(function(k){ if (!(k in next)) delete tableOrders[k]; });
@@ -2865,10 +2916,11 @@ async function pushLiveOrdersToCloud() {
     _lastPushedSnapshot.tableOrders = JSON.stringify(merged);
     bbCloseLiveTableIfRemoved(sent, merged);
     // Take in what other devices changed, keeping any edit made here meanwhile.
+    syncCurrentOrderIntoTableOrders();
     var next = bbMerge3Map(sent, tableOrders, merged);
-    if (order.tableId) { if (tableOrders[order.tableId]) next[order.tableId] = tableOrders[order.tableId]; else delete next[order.tableId]; }
     if (JSON.stringify(next) !== JSON.stringify(tableOrders)) {
       bbReplaceTableOrders(next);
+      if (order.tableId && next[order.tableId]) bbLoadCartIntoOrder(next[order.tableId]);
       persistLocalOnly();
       refreshIfActive('dashboard', renderDashboard); refreshIfActive('tables', renderTables); refreshIfActive('rooms', renderRooms);
     }
@@ -2912,13 +2964,16 @@ function listenToLiveOrdersSync() {
     // table/room open in billing here always stays as authored locally.
     var incoming = docData.data, _staleDropped = false;
     bbCloseLiveTableIfRemoved(baseJson ? JSON.parse(baseJson) : {}, incoming);
+    syncCurrentOrderIntoTableOrders(); // the open table's latest local state
+    // Merge — the table open here included: what the other device added to it
+    // shows up here too (item by item), nothing typed here is lost.
     var next = bbMerge3Map(baseJson ? JSON.parse(baseJson) : {}, tableOrders, incoming);
-    if (order.tableId) { if (tableOrders[order.tableId]) next[order.tableId] = tableOrders[order.tableId]; else delete next[order.tableId]; }
     Object.keys(next).forEach(function(tid) {
       if (order.tableId === tid) return;
       if (bbCartAlreadyBilled(tid, next[tid])) { delete next[tid]; _staleDropped = true; } // already billed — don't bring it back
     });
     bbReplaceTableOrders(next);
+    if (order.tableId && next[order.tableId]) bbLoadCartIntoOrder(next[order.tableId]);
     if (_staleDropped || JSON.stringify(next) !== json) scheduleLiveOrderPushOnly(); // send our part / remove a stale cart
 
     persistLocalOnly();
