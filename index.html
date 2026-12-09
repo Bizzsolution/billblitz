@@ -2813,13 +2813,13 @@ function bbMerge3Arr(base, local, remote){
 // Two devices editing the SAME table's cart at once: merge item by item
 // (each side's added / changed / removed items are kept), instead of one
 // whole cart replacing the other.
-function bbItemKey(i){ return String(i && (i.menuId || i.name) || ''); }
+function bbCartItemKey(i){ return String(i && (i.menuId || i.name) || ''); }
 function bbMergeCart(base, local, remote){
   base = base || {}; local = local || {}; remote = remote || {};
   var B = {}, L = {}, R = {};
-  (base.items || []).forEach(function(i){ B[bbItemKey(i)] = JSON.stringify(i); });
-  (local.items || []).forEach(function(i){ L[bbItemKey(i)] = i; });
-  (remote.items || []).forEach(function(i){ R[bbItemKey(i)] = i; });
+  (base.items || []).forEach(function(i){ B[bbCartItemKey(i)] = JSON.stringify(i); });
+  (local.items || []).forEach(function(i){ L[bbCartItemKey(i)] = i; });
+  (remote.items || []).forEach(function(i){ R[bbCartItemKey(i)] = i; });
   var items = [], seen = {};
   function pick(k){
     if (seen[k]) return; seen[k] = 1;
@@ -2828,8 +2828,8 @@ function bbMergeCart(base, local, remote){
     var v = lc ? L[k] : R[k];
     if (v !== undefined) items.push(v);
   }
-  (remote.items || []).forEach(function(i){ pick(bbItemKey(i)); });
-  (local.items || []).forEach(function(i){ pick(bbItemKey(i)); });
+  (remote.items || []).forEach(function(i){ pick(bbCartItemKey(i)); });
+  (local.items || []).forEach(function(i){ pick(bbCartItemKey(i)); });
   var out = {};
   [remote, local].forEach(function(src){ Object.keys(src).forEach(function(f){ out[f] = src[f]; }); });
   Object.keys(out).forEach(function(f){
