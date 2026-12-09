@@ -1188,7 +1188,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.10-1</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.10-2</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -12386,8 +12386,7 @@ function showPaymentModeModal(id, kind) {
       + (o.tax ? getGSTBreakdownHtml(o) : '')
       + (o.discount ? '<div class="bill-row"><span>Discount</span><span>-'+fmt(o.discount)+'</span></div>' : '')
       + '<div class="bill-total"><span>TOTAL</span><span>'+fmt(o.total)+'</span></div>'
-      + '</div></div>'
-      + getBillPrintButtonFullHtml(o.id);
+      + '</div></div>';
   } else {
     billHtml = '<div style="background:#FEE2E2;color:#DC2626;border-radius:10px;padding:10px;margin-bottom:12px;font-size:0.82rem">⚠️ Bill data nahi mila — table/room dobara kholke try karein.</div>';
   }
