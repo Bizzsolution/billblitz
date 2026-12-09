@@ -162,6 +162,39 @@ tr:nth-child(even) td{background:#FFFFFF;}
 .menu-item-btn .mi-icon{font-size:2.4rem;margin-bottom:6px;display:block;line-height:1;}
 .menu-item-btn .mi-name{font-size:0.82rem;font-weight:800;color:#0F1923;line-height:1.2;margin-bottom:5px;}
 .menu-item-btn .mi-price{font-size:0.88rem;color:#fff;font-weight:800;background:linear-gradient(135deg,#FF6B35,#FF4500);padding:3px 10px;border-radius:20px;display:inline-block;}
+/* ── Menu icon themes (Settings → 🎨 Menu Theme). Classic = no attribute. ── */
+[data-mt="sunset"] .menu-item-btn{background:linear-gradient(145deg,#FF8A4C,#FF3D6E);border-color:transparent;box-shadow:0 6px 16px rgba(255,61,110,.28)}
+[data-mt="sunset"] .menu-item-btn .mi-name{color:#fff}
+[data-mt="sunset"] .menu-item-btn .mi-price{background:#fff;color:#E11D48}
+[data-mt="midnight"] .menu-item-btn{background:linear-gradient(160deg,#111827,#1E293B);border:2px solid #22D3EE55;box-shadow:0 0 14px rgba(34,211,238,.18)}
+[data-mt="midnight"] .menu-item-btn .mi-name{color:#E2E8F0}
+[data-mt="midnight"] .menu-item-btn .mi-price{background:linear-gradient(135deg,#22D3EE,#A3E635);color:#0F172A}
+[data-mt="pastel"] .menu-item-btn{border-color:transparent;box-shadow:0 3px 10px rgba(15,25,35,.06)}
+[data-mt="pastel"] .menu-item-btn:nth-child(6n+1){background:#FFE4D6}
+[data-mt="pastel"] .menu-item-btn:nth-child(6n+2){background:#D9F5E8}
+[data-mt="pastel"] .menu-item-btn:nth-child(6n+3){background:#E9E3FF}
+[data-mt="pastel"] .menu-item-btn:nth-child(6n+4){background:#DCEFFF}
+[data-mt="pastel"] .menu-item-btn:nth-child(6n+5){background:#FFF4C7}
+[data-mt="pastel"] .menu-item-btn:nth-child(6n+6){background:#FFE0EC}
+[data-mt="pastel"] .menu-item-btn .mi-price{background:#1F2937;color:#fff}
+[data-mt="minimal"] .menu-item-btn{background:#fff;border:1.5px solid #E5E7EB;box-shadow:none;border-radius:12px}
+[data-mt="minimal"] .menu-item-btn .mi-icon{width:58px;height:58px;margin:0 auto 6px;border-radius:50%;background:#F3F4F6;display:flex;align-items:center;justify-content:center;font-size:2rem}
+[data-mt="minimal"] .menu-item-btn .mi-name{font-weight:700}
+[data-mt="minimal"] .menu-item-btn .mi-price{background:none;color:#EA580C;padding:0}
+[data-mt="royal"] .menu-item-btn{background:linear-gradient(160deg,#5B0E2D,#2A0716);border:2px solid #D4AF37;box-shadow:0 5px 14px rgba(42,7,22,.35)}
+[data-mt="royal"] .menu-item-btn .mi-name{color:#FFF7E0}
+[data-mt="royal"] .menu-item-btn .mi-price{background:linear-gradient(135deg,#F7D774,#D4AF37);color:#2A0716}
+[data-mt="ocean"] .menu-item-btn{background:linear-gradient(150deg,#06B6D4,#2563EB);border-color:transparent;box-shadow:0 6px 16px rgba(37,99,235,.28)}
+[data-mt="ocean"] .menu-item-btn .mi-name{color:#fff}
+[data-mt="ocean"] .menu-item-btn .mi-price{background:#fff;color:#1D4ED8}
+[data-mt] .menu-item-btn::before{display:none}
+[data-mt] .menu-item-btn.in-order{border-color:#22C55E;box-shadow:0 0 0 3px #22C55E}
+[data-mt="minimal"] .menu-item-btn.in-order,[data-mt="pastel"] .menu-item-btn.in-order{background-image:none}
+.mt-opt{border:2px solid #E5E7EB;border-radius:14px;padding:8px;cursor:pointer;background:#F8FAFC;text-align:center}
+.mt-opt.sel{border-color:#FF6B35;background:#FFF5F0;box-shadow:0 0 0 2px #FF6B3533}
+.mt-opt .menu-item-btn{min-height:0;padding:10px 6px 9px;pointer-events:none}
+.mt-opt .menu-item-btn .mi-icon{font-size:1.7rem}
+.mt-opt .mt-lbl{font-size:0.74rem;font-weight:800;color:#0F1923;margin-top:6px}
 .mi-qty-badge{position:absolute;top:6px;right:6px;background:#FF6B35;color:#fff;font-size:0.72rem;font-weight:800;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;display:none;}
 .menu-cat-tabs{display:flex;gap:6px;overflow-x:auto;padding:0 0 8px;margin-bottom:14px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
 .menu-cat-tabs::-webkit-scrollbar{display:none;}
@@ -1155,7 +1188,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.09-3</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.10-1</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -1895,6 +1928,15 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       </div>
     </div>
 
+
+    <!-- Menu Theme -->
+    <div class="card" style="margin-bottom:10px" data-notr>
+      <div class="card-header"><div class="card-title">🎨 Menu Theme</div><span class="badge badge-blue">Billing screen</span></div>
+      <div class="card-body">
+        <div style="font-size:0.78rem;color:#6B7A99;margin-bottom:10px">Billing screen par menu items ke cards kaise dikhen — ek theme chunein. Sabhi devices par same dikhega.</div>
+        <div id="menu-theme-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px"></div>
+      </div>
+    </div>
 
     <!-- Bluetooth Printer -->
     <!-- Printer Preference -->
@@ -2796,26 +2838,37 @@ function scheduleLiveOrderPushOnly() {
 // change (table status / cart lost, or an already-billed cart coming back).
 // Now each device works out what IT changed since the last cloud copy it saw
 // (the "base"), and applies only that on top of the latest cloud copy.
-function bbKeyOf(x){ return (x && x.id != null) ? 'id:' + String(x.id) : 'j:' + JSON.stringify(x); }
+// Compare by content, not by key order: Firestore hands objects back with
+// their keys sorted, while this device's own copies keep insertion order.
+// A plain JSON.stringify compare then saw "changed in the cloud" where
+// nothing changed — e.g. a deleted stock item came straight back.
+function bbCanon(v){
+  if (v === undefined) return undefined;
+  return JSON.stringify(v, function(k, x){
+    if (x && typeof x === 'object' && !Array.isArray(x)) { var o = {}; Object.keys(x).sort().forEach(function(kk){ o[kk] = x[kk]; }); return o; }
+    return x;
+  });
+}
+function bbKeyOf(x){ return (x && x.id != null) ? 'id:' + String(x.id) : 'j:' + bbCanon(x); }
 // Three-way merge of id-keyed arrays. Local changes win for the items this
 // device changed; everything else comes from the cloud copy.
 function bbMerge3Arr(base, local, remote){
   base = Array.isArray(base) ? base : []; local = Array.isArray(local) ? local : []; remote = Array.isArray(remote) ? remote : [];
   var B = {}, L = {}, R = {};
-  base.forEach(function(x){ B[bbKeyOf(x)] = JSON.stringify(x); });
+  base.forEach(function(x){ B[bbKeyOf(x)] = bbCanon(x); });
   local.forEach(function(x){ L[bbKeyOf(x)] = x; });
   remote.forEach(function(x){ R[bbKeyOf(x)] = x; });
   var out = [], used = {};
   remote.forEach(function(r){
     var k = bbKeyOf(r); used[k] = 1;
-    if (k in L) { out.push(JSON.stringify(L[k]) !== B[k] ? L[k] : r); return; }
+    if (k in L) { out.push(bbCanon(L[k]) !== B[k] ? L[k] : r); return; }
     // missing locally: deleted here (drop it, unless the cloud changed it since) — or never seen
-    if (k in B && JSON.stringify(r) === B[k]) return;
+    if (k in B && bbCanon(r) === B[k]) return;
     out.push(r);
   });
   local.forEach(function(l, i){
     var k = bbKeyOf(l); if (used[k]) return;
-    if (k in B && JSON.stringify(l) === B[k]) return; // deleted in the cloud, untouched here
+    if (k in B && bbCanon(l) === B[k]) return; // deleted in the cloud, untouched here
     // added here (or changed here while deleted elsewhere) — keep at its local position
     var prev = i > 0 ? bbKeyOf(local[i - 1]) : null, at = -1;
     if (prev) for (var j = 0; j < out.length; j++) if (bbKeyOf(out[j]) === prev) { at = j + 1; break; }
@@ -2831,13 +2884,13 @@ function bbCartItemKey(i){ return String(i && (i.menuId || i.name) || ''); }
 function bbMergeCart(base, local, remote){
   base = base || {}; local = local || {}; remote = remote || {};
   var B = {}, L = {}, R = {};
-  (base.items || []).forEach(function(i){ B[bbCartItemKey(i)] = JSON.stringify(i); });
+  (base.items || []).forEach(function(i){ B[bbCartItemKey(i)] = bbCanon(i); });
   (local.items || []).forEach(function(i){ L[bbCartItemKey(i)] = i; });
   (remote.items || []).forEach(function(i){ R[bbCartItemKey(i)] = i; });
   var items = [], seen = {};
   function pick(k){
     if (seen[k]) return; seen[k] = 1;
-    var lc = JSON.stringify(L[k]) !== (B[k] === undefined ? undefined : B[k]);
+    var lc = bbCanon(L[k]) !== (B[k] === undefined ? undefined : B[k]);
     if (B[k] === undefined) lc = (k in L);
     var v = lc ? L[k] : R[k];
     if (v !== undefined) items.push(v);
@@ -2848,7 +2901,7 @@ function bbMergeCart(base, local, remote){
   [remote, local].forEach(function(src){ Object.keys(src).forEach(function(f){ out[f] = src[f]; }); });
   Object.keys(out).forEach(function(f){
     if (f === 'items' || f === 'kotSent' || f === 'kotRound' || f === 'kotHistory') return;
-    out[f] = JSON.stringify(local[f]) !== JSON.stringify(base[f]) ? local[f] : remote[f];
+    out[f] = bbCanon(local[f]) !== bbCanon(base[f]) ? local[f] : remote[f];
   });
   out.items = items;
   var ks = {}; [remote.kotSent || {}, local.kotSent || {}].forEach(function(m){ Object.keys(m).forEach(function(k){ ks[k] = Math.max(ks[k] || 0, Number(m[k]) || 0); }); });
@@ -2864,9 +2917,9 @@ function bbMerge3Map(base, local, remote){
   var out = {}, keys = {};
   [base, local, remote].forEach(function(m){ Object.keys(m).forEach(function(k){ keys[k] = 1; }); });
   Object.keys(keys).forEach(function(k){
-    var b = JSON.stringify(base[k]);
-    var changedHere = JSON.stringify(local[k]) !== b;
-    var changedThere = JSON.stringify(remote[k]) !== b;
+    var b = bbCanon(base[k]);
+    var changedHere = bbCanon(local[k]) !== b;
+    var changedThere = bbCanon(remote[k]) !== b;
     var v;
     if (changedHere && changedThere && local[k] && remote[k]) v = bbMergeCart(base[k], local[k], remote[k]); // both edited this table
     else v = changedHere ? local[k] : remote[k];
@@ -5558,6 +5611,40 @@ function getBillPrintButtonFullHtml(orderId) {
   return html;
 }
 
+// ── Menu Theme (look of the item cards on the Billing screen). Saved in
+// restaurant settings, so every device of this restaurant shows the same.
+var BB_MENU_THEMES = [
+  { id:'classic',  name:'Classic' },
+  { id:'sunset',   name:'Sunset' },
+  { id:'midnight', name:'Midnight Neon' },
+  { id:'pastel',   name:'Pastel' },
+  { id:'minimal',  name:'Minimal' },
+  { id:'royal',    name:'Royal Gold' },
+  { id:'ocean',    name:'Ocean' }
+];
+function bbMenuTheme(){
+  var t = db.settings && db.settings.menuTheme;
+  return BB_MENU_THEMES.some(function(x){ return x.id === t; }) ? t : 'classic';
+}
+function bbRenderMenuThemePicker(){
+  var box = document.getElementById('menu-theme-grid'); if (!box) return;
+  var cur = bbMenuTheme();
+  box.innerHTML = BB_MENU_THEMES.map(function(t){
+    return '<div class="mt-opt' + (t.id === cur ? ' sel' : '') + '" onclick="bbSetMenuTheme(\'' + t.id + '\')">'
+      + '<div' + (t.id === 'classic' ? '' : ' data-mt="' + t.id + '"') + '><div class="menu-item-btn"><div class="mi-icon">🍛</div><div class="mi-name">Biryani</div><div class="mi-price">₹220</div></div></div>'
+      + '<div class="mt-lbl">' + (t.id === cur ? '✓ ' : '') + t.name + '</div></div>';
+  }).join('');
+}
+function bbSetMenuTheme(id){
+  if (!db.settings) db.settings = {};
+  db.settings.menuTheme = id;
+  save();
+  bbRenderMenuThemePicker();
+  if (typeof renderPOSMenu === 'function' && document.getElementById('pos-menu-grid')) renderPOSMenu();
+  var t = BB_MENU_THEMES.find(function(x){ return x.id === id; });
+  toast('🎨 Menu Theme: ' + (t ? t.name : id), '#00A878');
+}
+
 function savePrinterMode() {
   var sel = document.getElementById('printer-mode-sel');
   if(!sel) return;
@@ -5621,6 +5708,7 @@ function renderSettingsPage(){
   if(gstManualGroup) gstManualGroup.style.display = (gstCfg.mode === 'manual') ? '' : 'none';
   var pmSel = document.getElementById('printer-mode-sel');
   if(pmSel) pmSel.value = db.settings?.printerMode || 'both';
+  bbRenderMenuThemePicker();
   var dpChk = document.getElementById('set-direct-print');
   if(dpChk) dpChk.checked = bbDirectPrintOn();
   var op = document.getElementById('set-owner-phone');
@@ -7191,7 +7279,9 @@ function renderPOSMenu(){
   // WHOLE menu — otherwise a match sitting in another category looks missing.
   var base = searchQ.trim() ? db.menu : (posCat==='All' ? db.menu : db.menu.filter(m=>m.category===posCat));
   const items = searchMenuItems(base, searchQ);
-  document.getElementById('pos-menu-grid').innerHTML=items.map(function(m){
+  var _grid = document.getElementById('pos-menu-grid');
+  var _mt = bbMenuTheme(); if (_mt === 'classic') _grid.removeAttribute('data-mt'); else _grid.setAttribute('data-mt', _mt);
+  _grid.innerHTML=items.map(function(m){
     const qty = order.items.reduce(function(s, i){ return s + ((i.menuId === m.id || i.menuId === m.id + BB_HALF_SUFFIX) ? i.qty : 0); }, 0);
     return '<div class="menu-item-btn'+(qty>0?' in-order':'')+'" data-mid="'+esc(m.id)+'" onclick="addToOrder(\''+m.id+'\')">'
       + (qty>0?'<span class="mi-qty-badge" style="display:flex">'+qty+'</span>':'')
@@ -12210,22 +12300,11 @@ function tableAction(tableId) {
   const t = db.tables.find(x=>x.id===tableId);
   if(!t) return;
   if(t.status==='empty') {
-    // Show choice: Start manual billing OR generate QR for customer self-order
-    var qrBtn = hasFeature('qr_menu')
-      ? '<button class="btn btn-outline btn-full" data-tid="'+t.id+'" data-tname="'+esc(t.name)+'" onclick="closeModal();showTableQRCode(this.dataset.tid,this.dataset.tname)">📱 Customer QR Order</button>'
-      : '<button class="btn btn-outline btn-full" style="opacity:0.6" onclick="closeModal();toast(\'QR Ordering Premium plan mein hai! Upgrade karein.\',\'#FF6B35\')">🔒 Customer QR Order (Premium)</button>';
-    document.getElementById('modal-body').innerHTML =
-      '<div class="modal-handle"></div>'+
-      '<div class="modal-title">🪑 '+esc(t.name)+'</div>'+
-      '<div style="background:#DCFCE7;border-radius:12px;padding:12px;margin-bottom:14px;text-align:center">'+
-      '<div style="font-weight:700;font-size:0.85rem;color:#16A34A">AVAILABLE</div>'+
-      '<div style="font-size:0.75rem;color:#6B7A99;margin-top:2px">'+t.capacity+' seats</div>'+
-      '</div>'+
-      '<div style="display:flex;flex-direction:column;gap:8px">'+
-      '<button class="btn btn-primary btn-full" data-tid="'+t.id+'" data-tname="'+esc(t.name)+'" onclick="closeModal();startManualTableBilling(this.dataset.tid,this.dataset.tname)">➕ Start Billing</button>'+
-      '</div>';
-    openModal();
-  } else {
+    // Tap on an empty table = start billing straight away (opens the menu).
+    startManualTableBilling(t.id, t.name);
+    return;
+  }
+  {
     const o = t.orderId ? db.orders.find(x=>x.id===t.orderId) : null;
     // For a table that's OCCUPIED (an order in progress but not yet billed),
     // there is no db.orders entry yet — the running total lives in
