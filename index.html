@@ -897,7 +897,6 @@ table{max-width:100%;}
     <button class="dh-btn" id="dh-alerts-btn" style="background:rgba(255,255,255,0.12);position:relative;display:none" onclick="showOwnerAlertsModal()" title="Notifications">🔔<span id="dh-alerts-count" style="display:none;position:absolute;top:-4px;right:-4px;background:#DC2626;color:#fff;font-size:0.55rem;font-weight:800;padding:1px 5px;border-radius:10px"></span></button>
     <button class="dh-btn" style="background:rgba(255,255,255,0.12)" onclick="showPrinterModal()" title="Bluetooth Printer">🖨️</button>
     <button class="dh-btn" id="dh-settings-btn" style="background:rgba(255,255,255,0.12)" onclick="setPage('settings')" title="Settings">⚙️</button>
-    <button class="dh-btn" onclick="quickBill()">+ New Bill</button>
   </div>
 </div>
 <!-- END DESKTOP -->
@@ -1188,7 +1187,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.10-2</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.10-4</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -1249,7 +1248,6 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
     <button class="hdr-btn" id="outlet-chip" style="display:none;background:rgba(255,255,255,0.14);color:#fff;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" onclick="openOutletSwitcher()" title="Outlet badlein">🏬 <span id="outlet-chip-name"></span> ▾</button>
     <span id="role-display" class="role-badge role-owner">👑 Owner</span>
     <div class="hdr-time" id="live-time"></div>
-    <button class="hdr-btn" onclick="quickBill()">+ Bill</button>
     <button class="hdr-btn" id="hdr-alerts-btn" style="background:rgba(255,255,255,0.12);color:#fff;position:relative;display:none" onclick="showOwnerAlertsModal()" title="Notifications">🔔<span id="hdr-alerts-count" style="display:none;position:absolute;top:-4px;right:-4px;background:#DC2626;color:#fff;font-size:0.55rem;font-weight:800;padding:1px 5px;border-radius:10px"></span></button>
     <button class="hdr-btn" id="hdr-printer-btn" style="background:rgba(255,255,255,0.12);color:#fff" onclick="showPrinterModal()" title="Bluetooth Printer">🖨️</button>
     <button class="hdr-btn" id="hdr-settings-btn" style="background:rgba(255,255,255,0.12);color:#fff" onclick="setPage('settings')" title="Settings">⚙️</button>
@@ -1564,7 +1562,18 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <div id="salary-sheet"></div>
     </div>
     <div id="staff-schedule-view" style="display:none">
-      <div style="overflow-x:auto"><table class="sch-table" id="schedule-table"></table></div>
+      <div class="card" style="margin-bottom:10px" data-notr>
+        <div class="card-header"><div class="card-title">⏰ Shift Timings</div></div>
+        <div class="card-body" id="shift-times-box"></div>
+      </div>
+      <div class="card" style="margin-bottom:10px" data-notr>
+        <div class="card-header"><div class="card-title">📅 Weekly Shift Roster</div>
+          <button class="btn btn-sm btn-outline" onclick="bbRotateShifts()" title="Morning → Evening → Night → Morning">🔄 Rotate</button></div>
+        <div class="card-body">
+          <div style="font-size:0.74rem;color:#6B7A99;margin-bottom:8px;line-height:1.5">Har employee ke har din ki shift chunein. <b>Off</b> = us employee ka weekly off (absent nahi ginega). Khaali (—) = restaurant ke normal rules. Late / Overtime usi din ki shift timing se calculate hoga.</div>
+          <div style="overflow-x:auto"><table class="sch-table" id="schedule-table"></table></div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -1827,7 +1836,9 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <div class="card-header"><div class="card-title">📅 Weekly Off Days</div></div>
       <div class="card-body">
         <div style="font-size:0.78rem;color:#6B7A99;margin-bottom:10px">Choose which days are weekly off (holidays) for your restaurant</div>
-        <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:12px" id="weekoff-grid"></div>
+        <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-bottom:8px" id="weekoff-grid"></div>
+        <button type="button" id="weekoff-none-btn" onclick="setWeekOffNone()" style="width:100%;padding:10px;border-radius:10px;font-weight:700;font-size:0.8rem;cursor:pointer;font-family:inherit;margin-bottom:6px">🚫 None — koi fixed weekly off nahi (sab din working)</button>
+        <div style="font-size:0.72rem;color:#9CA3AF;margin-bottom:12px">Rotation wale staff ka off-day Staff → Schedule mein har employee ke liye alag set karein.</div>
         <button class="btn btn-primary btn-full" onclick="saveWeekOff()">Save Weekly Off</button>
       </div>
     </div>
@@ -5536,6 +5547,15 @@ function renderWeekOffGrid() {
       + 'font-weight:700;font-size:0.78rem;cursor:pointer;font-family:inherit;width:100%'
       + '" data-day="'+i+'" onclick="toggleWeekOff(this)">'+d+'</button>';
   }).join('');
+  var nb = document.getElementById('weekoff-none-btn');
+  if(nb){ var none = !offs.length; nb.style.border = '2px solid '+(none?'#1A2B3C':'#E2E8F5'); nb.style.background = none?'#1A2B3C':'#fff'; nb.style.color = none?'#FFD700':'#6B7A99'; }
+}
+
+function setWeekOffNone() {
+  if(!db.settings) db.settings={};
+  db.settings.weekOff = [];
+  save(); renderWeekOffGrid();
+  toast('Weekly off: None — sab din working','#00A878');
 }
 
 function toggleWeekOff(btn) {
@@ -11096,7 +11116,7 @@ function exportPurchasePDF(){
 var gstReportView = 'summary';
 function setGstView(v){
   gstReportView = v;
-  ['summary','gstr1','gstr2','gstr3b'].forEach(function(x){
+  ['summary','gstr1','gstr2','gstr3b','bills'].forEach(function(x){
     var el = document.getElementById('gstv-'+x);
     if(el) el.classList.toggle('active', x===v);
   });
@@ -11133,6 +11153,62 @@ function computeGstData(){
   });
   return { out:out, inp:inp };
 }
+// ── Bill-wise (transaction level) GST with full breakup ──
+// One row per bill: Gross → Discount → Taxable → Rate → CGST/SGST/IGST → Bill Total.
+function bbGstTxnRows(orders){
+  return (orders || []).slice().sort(function(a,b){ return new Date(a.date) - new Date(b.date); }).map(function(o){
+    var gross = Number(o.subtotal) || 0, disc = Number(o.discount) || 0, taxable = orderTaxable(o);
+    var c = 0, sg = 0, ig = 0;
+    getGSTBreakdown(o).forEach(function(g){ if (g.name === 'CGST') c += g.amt; else if (g.name === 'SGST') sg += g.amt; else if (g.name === 'IGST') ig += g.amt; });
+    var rate = (o.taxPct !== undefined && o.taxPct !== null && Number(o.tax) > 0) ? Number(o.taxPct) : orderRate(o);
+    return { o:o, bill: displayBillNo(o), date: fmtDate(o.date), time: fmtTime(o.date), party: o.tableName || o.roomName || 'Takeaway',
+      pay: o.payment || '', gross: gross, disc: disc, taxable: taxable, rate: rate, cgst: c, sgst: sg, igst: ig, gst: Number(o.tax) || 0, total: Number(o.total) || 0 };
+  });
+}
+function bbGstTxnTotals(rows){
+  var T = { gross:0, disc:0, taxable:0, cgst:0, sgst:0, igst:0, gst:0, total:0 };
+  rows.forEach(function(r){ Object.keys(T).forEach(function(k){ T[k] += r[k]; }); });
+  return T;
+}
+function bbGstTxnHtml(orders){
+  var rows = bbGstTxnRows(orders);
+  if (!rows.length) return '<div class="card" style="margin-bottom:10px"><div class="card-header"><div class="card-title">🧾 Bill-wise GST</div></div><div class="card-body"><div class="empty" style="padding:1rem">Is period mein koi bill nahi.</div></div></div>';
+  var T = bbGstTxnTotals(rows), n = function(v){ return Number(v).toFixed(2); };
+  var hasIgst = T.igst > 0, hasCs = (T.cgst + T.sgst) > 0 || !hasIgst;
+  var MAX = 300, shown = rows.slice(-MAX).reverse();
+  var th = 'style="padding:6px 5px;font-size:0.66rem;color:#6B7A99;border-bottom:2px solid #E2E8F5;white-space:nowrap;text-align:right;background:#F7F9FF"';
+  var thL = th.replace('text-align:right','text-align:left');
+  var td = 'style="padding:6px 5px;font-size:0.72rem;border-bottom:1px solid #F1F5F9;text-align:right;white-space:nowrap"';
+  var tdL = td.replace('text-align:right','text-align:left');
+  var body = shown.map(function(r){
+    return '<tr><td '+tdL+'><b>'+esc(String(r.bill))+'</b><div style="font-size:0.62rem;color:#9CA3AF">'+esc(r.date)+' '+esc(r.time)+'</div></td>'
+      + '<td '+tdL+'>'+esc(r.party)+'</td>'
+      + '<td '+td+'>'+n(r.gross)+'</td><td '+td+'>'+(r.disc ? '-'+n(r.disc) : '0.00')+'</td><td '+td+'><b>'+n(r.taxable)+'</b></td>'
+      + '<td '+td+'>'+r.rate+'%</td>'
+      + (hasCs ? '<td '+td+'>'+n(r.cgst)+'</td><td '+td+'>'+n(r.sgst)+'</td>' : '')
+      + (hasIgst ? '<td '+td+'>'+n(r.igst)+'</td>' : '')
+      + '<td '+td+' style="color:#7C3AED"><b>'+n(r.gst)+'</b></td><td '+td+'><b>'+n(r.total)+'</b></td></tr>';
+  }).join('');
+  var tf = 'style="padding:7px 5px;font-size:0.72rem;font-weight:800;background:#EEF2FF;text-align:right;white-space:nowrap"';
+  return '<div class="card" style="margin-bottom:10px"><div class="card-header"><div class="card-title">🧾 Bill-wise GST (Transaction Level)</div><span class="badge badge-blue">'+rows.length+' bills</span></div><div class="card-body">'
+    + '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:'+(hasIgst&&hasCs?760:700)+'px">'
+    + '<thead><tr><th '+thL+'>Bill No / Date</th><th '+thL+'>Table</th><th '+th+'>Gross</th><th '+th+'>Discount</th><th '+th+'>Taxable</th><th '+th+'>Rate</th>'
+    + (hasCs ? '<th '+th+'>CGST</th><th '+th+'>SGST</th>' : '') + (hasIgst ? '<th '+th+'>IGST</th>' : '')
+    + '<th '+th+'>Total GST</th><th '+th+'>Bill Total</th></tr></thead><tbody>'+body+'</tbody>'
+    + '<tfoot><tr><td '+tf.replace('text-align:right','text-align:left')+' colspan="2">TOTAL</td><td '+tf+'>'+n(T.gross)+'</td><td '+tf+'>-'+n(T.disc)+'</td><td '+tf+'>'+n(T.taxable)+'</td><td '+tf+'></td>'
+    + (hasCs ? '<td '+tf+'>'+n(T.cgst)+'</td><td '+tf+'>'+n(T.sgst)+'</td>' : '') + (hasIgst ? '<td '+tf+'>'+n(T.igst)+'</td>' : '')
+    + '<td '+tf+'>'+n(T.gst)+'</td><td '+tf+'>'+n(T.total)+'</td></tr></tfoot></table></div>'
+    + (rows.length > MAX ? '<div style="font-size:0.7rem;color:#9CA3AF;margin-top:6px">Screen par latest '+MAX+' bills dikh rahe hain — Excel / PDF / CSV mein saare '+rows.length+' bills hain. Total saare bills ka hai.</div>' : '')
+    + '</div></div>';
+}
+var BB_GST_TXN_HEAD = ['Bill No','Date','Time','Table/Room','Payment','Gross Amount','Discount','Taxable Value','GST Rate %','CGST','SGST','IGST','Total GST','Bill Total'];
+function bbGstTxnExportRows(orders){
+  var rows = bbGstTxnRows(orders), f = function(v){ return Math.round(v * 100) / 100; };
+  var out = rows.map(function(r){ return [r.bill, r.date, r.time, r.party, r.pay, f(r.gross), f(r.disc), f(r.taxable), r.rate, f(r.cgst), f(r.sgst), f(r.igst), f(r.gst), f(r.total)]; });
+  var T = bbGstTxnTotals(rows);
+  out.push(['TOTAL','','','','', f(T.gross), f(T.disc), f(T.taxable), '', f(T.cgst), f(T.sgst), f(T.igst), f(T.gst), f(T.total)]);
+  return out;
+}
 function gstSlabRows(slabs){
   var keys = Object.keys(slabs).map(Number).sort(function(a,b){return a-b;});
   if(!keys.length) return '<div class="empty" style="padding:1rem">Is period mein koi entry nahi.</div>';
@@ -11145,15 +11221,14 @@ function renderGSTReportView(){
   if(!hasFeature('gst_reports')) return renderGSTBasicView();
   var d = computeGstData();
   var tabs = '<div class="rep-tabs" style="display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap">'
-    +'<button class="chip active" id="gstv-summary" onclick="setGstView(\'summary\')">Summary</button>'
-    +'<button class="chip" id="gstv-gstr1" onclick="setGstView(\'gstr1\')">GSTR-1</button>'
-    +'<button class="chip" id="gstv-gstr2" onclick="setGstView(\'gstr2\')">GSTR-2</button>'
-    +'<button class="chip" id="gstv-gstr3b" onclick="setGstView(\'gstr3b\')">GSTR-3B</button>'
+    +[['summary','Summary'],['gstr1','GSTR-1'],['gstr2','GSTR-2'],['gstr3b','GSTR-3B'],['bills','🧾 Bill-wise']].map(function(t){
+        return '<button class="chip'+(gstReportView===t[0]?' active':'')+'" id="gstv-'+t[0]+'" onclick="setGstView(\''+t[0]+'\')">'+t[1]+'</button>'; }).join('')
     +'</div>';
   var body = '';
   if(gstReportView==='gstr1') body = gstr1Html(d);
   else if(gstReportView==='gstr2') body = gstr2Html(d);
   else if(gstReportView==='gstr3b') body = gstr3bHtml(d);
+  else if(gstReportView==='bills') body = bbGstTxnHtml(getPeriodOrders());
   else body = gstSummaryHtml(d);
   document.getElementById('report-content').innerHTML =
     '<div style="font-size:0.75rem;color:#6B7A99;margin-bottom:8px">📅 '+getPeriodLabel()+'</div>'
@@ -11246,6 +11321,10 @@ function exportGSTRCsv(){
   L.push(['Output GST',d.out.tax.toFixed(2)]);
   L.push(['Input Tax Credit',d.inp.tax.toFixed(2)]);
   L.push(['Net Payable',Math.max(0,d.out.tax-d.inp.tax).toFixed(2)]);
+  L.push([]);
+  L.push(['BILL-WISE GST (TRANSACTION LEVEL)']);
+  L.push(BB_GST_TXN_HEAD);
+  bbGstTxnExportRows(getPeriodOrders()).forEach(function(r){ L.push(r); });
   var csv = L.map(function(row){return row.map(function(c){var v=String(c==null?'':c);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}).join(',');}).join('\n');
   var blob = new Blob([csv], {type:'text/csv'});
   var a = document.createElement('a'); a.href = URL.createObjectURL(blob);
@@ -11292,6 +11371,7 @@ function renderGSTBasicView(){
     +'<div class="divider"></div>'
     +'<div class="bill-total"><span>Total GST Liability</span><span>'+fmt(totalGST)+'</span></div>'
     +'</div></div>'
+    + bbGstTxnHtml(orders)
     +'<div style="background:#EFF6FF;border-radius:10px;padding:10px;font-size:0.75rem;color:#1D4ED8;margin-bottom:10px">ℹ️ Yeh report GST filing (GSTR-1/GSTR-3B) mein reference ke liye use kar sakte hain. CA/Tax consultant se final filing verify karwayein.</div>'
     +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px" id="rep-export-area"></div>';
   renderExportButtons('gst', orders.length>0);
@@ -11299,11 +11379,8 @@ function renderGSTBasicView(){
 
 function exportGSTExcel(){
   var orders = getPeriodOrders();
-  var headers = ['Order#','Date','Taxable Amount','GST Rate %','GST Amount','Total'];
-  var rows = orders.map(function(o){
-    var rate = o.subtotal>0 ? Math.round((o.tax/o.subtotal)*100) : 0;
-    return [displayBillNo(o), fmtDate(o.date), o.subtotal, rate, o.tax, o.total];
-  });
+  var headers = BB_GST_TXN_HEAD;
+  var rows = bbGstTxnExportRows(orders);
   exportToExcel('GST_Report_'+getPeriodLabel().replace(/\s/g,'_'), 'GST', headers, rows);
 }
 
@@ -11311,12 +11388,12 @@ function exportGSTPDF(){
   var orders = getPeriodOrders();
   var taxable = orders.reduce(function(s,o){return s+o.subtotal;},0);
   var totalGST = orders.reduce(function(s,o){return s+o.tax;},0);
-  var rows = orders.map(function(o){
-    var rate = o.subtotal>0 ? Math.round((o.tax/o.subtotal)*100) : 0;
-    return '<tr><td>'+displayBillNo(o)+'</td><td>'+fmtDate(o.date)+'</td><td>'+fmt(o.subtotal)+'</td><td>'+rate+'%</td><td>'+fmt(o.tax)+'</td></tr>';
-  }).join('');
+  var _tr = bbGstTxnRows(orders), _T = bbGstTxnTotals(_tr), _n = function(v){ return Number(v).toFixed(2); };
+  var rows = _tr.map(function(r){
+    return '<tr><td>'+esc(String(r.bill))+'</td><td>'+esc(r.date)+'</td><td>'+_n(r.gross)+'</td><td>'+_n(r.disc)+'</td><td>'+_n(r.taxable)+'</td><td>'+r.rate+'%</td><td>'+_n(r.cgst)+'</td><td>'+_n(r.sgst)+'</td><td>'+_n(r.igst)+'</td><td>'+_n(r.gst)+'</td><td>'+_n(r.total)+'</td></tr>';
+  }).join('') + '<tr style="font-weight:800"><td colspan="2">TOTAL</td><td>'+_n(_T.gross)+'</td><td>'+_n(_T.disc)+'</td><td>'+_n(_T.taxable)+'</td><td></td><td>'+_n(_T.cgst)+'</td><td>'+_n(_T.sgst)+'</td><td>'+_n(_T.igst)+'</td><td>'+_n(_T.gst)+'</td><td>'+_n(_T.total)+'</td></tr>';
   var html = '<div class="sr"><div class="sc"><div class="sv" style="color:#7C3AED">'+fmt(totalGST)+'</div><div class="sl">Total GST</div></div><div class="sc"><div class="sv" style="color:#2563EB">'+fmt(taxable)+'</div><div class="sl">Taxable Amt</div></div></div>'
-    +'<div class="ps"><div class="pst">GST Breakdown by Order</div><table><tr><th>Order#</th><th>Date</th><th>Taxable</th><th>Rate</th><th>GST</th></tr>'+rows+'</table></div>';
+    +'<div class="ps"><div class="pst">Bill-wise GST (Transaction Level)</div><table><tr><th>Bill No</th><th>Date</th><th>Gross</th><th>Discount</th><th>Taxable</th><th>Rate</th><th>CGST</th><th>SGST</th><th>IGST</th><th>Total GST</th><th>Bill Total</th></tr>'+rows+'</table></div>';
   openPDF('GST Report - '+getPeriodLabel(), html);
 }
 
@@ -12834,7 +12911,8 @@ function bbHasManualOt(att){ return att && att.otManualHours !== undefined && at
 function bbAttOtHours(att){
   if (!att || !att.checkIn) return 0;
   if (bbHasManualOt(att)) return Math.max(0, Number(att.otManualHours) || 0);
-  var h = bbAttWorkedHours(att) - getAttendanceRules().otShiftHours;
+  var base = Number(att.shiftHrs) > 0 ? Number(att.shiftHrs) : getAttendanceRules().otShiftHours;
+  var h = bbAttWorkedHours(att) - base;
   return h > 0 ? Math.round(h * 100) / 100 : 0;
 }
 function bbAttIsOT(att){ return bbOtHoursMode() ? bbAttOtHours(att) > 0 : !!(att && att.ot); }
@@ -12846,6 +12924,49 @@ function bbOtModeUI(){
   show('set-ot-time-wrap', !hrs); show('set-ot-hours-wrap', hrs); show('set-ot-hours-note', hrs);
   var l = document.getElementById('set-ot-pct-lbl'); if (l) l.textContent = hrs ? 'OT Rate (% of per-hour)' : 'OT Bonus (% of per-day)';
 }
+// ── EMPLOYEE SHIFT ROSTER (Staff → Schedule) ──────────────────
+// s.roster = { Mon:'morning', Tue:'off', ... } — a weekly pattern per
+// employee. A day with a shift: Late / OT are judged against THAT shift's
+// timing. A day marked 'off': that employee's weekly off (not absent, no
+// salary cut). A day left blank: the old restaurant-wide rules apply, so
+// staff without a roster behave exactly as before.
+function bbShiftDefs(){
+  var cfg = (db.settings && db.settings.shiftTimes) || {}, out = {};
+  Object.keys(SHIFTS).forEach(function(k){
+    var c = cfg[k] || {};
+    out[k] = { key:k, name:SHIFTS[k].name, start:c.start || SHIFTS[k].start, end:c.end || SHIFTS[k].end, color:SHIFTS[k].color, textColor:SHIFTS[k].textColor };
+    var a = bbHm(out[k].start), b = bbHm(out[k].end), d = (b - a + 1440) % 1440;
+    out[k].hrs = (d || 1440) / 60;
+  });
+  return out;
+}
+function bbShiftGrace(){ var g = db.settings && db.settings.shiftGraceMin; return (g === undefined || g === null || g === '') ? 15 : Math.max(0, Number(g) || 0); }
+function bbDayKey(date){ return DAYS[(date.getDay() + 6) % 7]; }
+function bbRosterVal(s, date){ var r = s && s.roster; var v = r ? r[bbDayKey(date)] : ''; return v || ''; }
+function bbStaffShift(s, date){ var v = bbRosterVal(s, date); if (!v || v === 'off') return null; return bbShiftDefs()[v] || null; }
+function bbStaffOff(s, date){ var v = bbRosterVal(s, date); if (v === 'off') return true; if (v) return false; return isWeekOff(date); }
+function bbStaffWorkingDays(s, yr, mo){
+  var n = new Date(yr, mo+1, 0).getDate(), c = 0;
+  for (var d = 1; d <= n; d++) if (!bbStaffOff(s, new Date(yr, mo, d))) c++;
+  return c;
+}
+// minutes from a to b going forward on the clock (handles past midnight)
+function bbMinsAfter(a, b){ var x = bbHm(a), y = bbHm(b); if (x === null || y === null) return null; return (y - x + 1440) % 1440; }
+function bbIsLate(s, date, checkIn){
+  if (!checkIn) return false;
+  var sh = bbStaffShift(s, date);
+  if (!sh) return checkIn > getLateThreshold();
+  var m = bbMinsAfter(sh.start, checkIn);
+  return m !== null && m > bbShiftGrace() && m < 720;
+}
+function bbIsOtTime(s, date, checkOut){
+  if (!checkOut) return false;
+  var sh = bbStaffShift(s, date);
+  if (!sh) return checkOut >= getOTThreshold();
+  var m = bbMinsAfter(sh.end, checkOut);
+  return m !== null && m > 0 && m < 720;
+}
+function bbShiftStamp(s, date){ var sh = bbStaffShift(s, date); return sh ? { shift: sh.key, shiftHrs: sh.hrs } : { shift: null, shiftHrs: null }; }
 function getLateThreshold(){ return getAttendanceRules().lateThreshold; }
 function getOTThreshold(){ return getAttendanceRules().otThreshold; }
 
@@ -13466,8 +13587,8 @@ async function staffCheckIn(id) {
   var today = new Date().toDateString();
   var now   = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:false});
   var att   = s.attendance.find(function(a){return new Date(a.date).toDateString()===today;});
-  var late  = now > getLateThreshold();
-  var locData = { checkInDistance: locResult.distance, locationFlag: locationFlag };
+  var late  = bbIsLate(s, new Date(), now);
+  var locData = Object.assign({ checkInDistance: locResult.distance, locationFlag: locationFlag }, bbShiftStamp(s, new Date()));
   if(att) { att.checkIn = now; att.late = late; att.verifiedBy = verifiedMethod; Object.assign(att, locData); }
   else s.attendance.push(Object.assign({date:new Date().toISOString(), checkIn:now, checkOut:null, late:late, ot:false, verifiedBy: verifiedMethod}, locData));
   save(); renderStaff(); toast(s.name+' checked in'+(late?' (Late)':'')+(verifiedMethod?' ✅ Verified':'')+(locationFlag?' ⚠️ Location dur thi':''),'#00A878');
@@ -13494,7 +13615,7 @@ async function staffCheckOut(id) {
   var today = new Date().toDateString();
   var now   = new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:false});
   var att   = (s.attendance||[]).find(function(a){return new Date(a.date).toDateString()===today;});
-  if(att) { att.checkOut = now; att.ot = bbOtHoursMode() ? bbAttOtHours(att) > 0 : (now >= getOTThreshold()); }
+  if(att) { att.checkOut = now; att.ot = bbOtHoursMode() ? bbAttOtHours(att) > 0 : bbIsOtTime(s, new Date(att.date), now); }
   save(); renderStaff(); toast(s.name+' checked out'+(att&&att.ot?(bbOtHoursMode()?' (OT '+bbFmtHrs(bbAttOtHours(att))+')':' (OT!)'):''));
 }
 
@@ -13559,7 +13680,7 @@ function renderAttendanceSheet() {
     for(var d=1;d<=daysInMonth;d++){
       var dt = new Date(yr,mo,d).toDateString();
       var att = (s.attendance||[]).find(function(a){return new Date(a.date).toDateString()===dt;});
-      var isWeekend = isWeekOff(new Date(yr,mo,d));
+      var isWeekend = bbStaffOff(s, new Date(yr,mo,d));
       if(isWeekend) continue;
       if(att&&att.checkIn){ present++; if(att.late)late++; if(att.ot)ot++; }
       else if(new Date(yr,mo,d)<=today) absent++;
@@ -13594,7 +13715,7 @@ function renderAttendanceSheet() {
       var dt = new Date(yr,mo,d).toDateString();
       var att = (s.attendance||[]).find(function(a){return new Date(a.date).toDateString()===dt;});
       var lvRec = (s.leaves||[]).find(function(a){return new Date(a.date).toDateString()===dt;});
-      var isWeekend = isWeekOff(new Date(yr,mo,d));
+      var isWeekend = bbStaffOff(s, new Date(yr,mo,d));
       var isFuture  = new Date(yr,mo,d) > today;
       var sym,bg,cl;
       if(isWeekend)         {sym='W'; bg='#F5F5F5'; cl='#9CA3AF';}
@@ -13663,16 +13784,17 @@ function renderSalarySheet() {
   var rules = getAttendanceRules();
   var rows = db.staff.map(function(s){
     var basic  = s.salary||0;
-    var perDay = basic / getWorkingDaysInMonth(yr, mo);
+    var _wd    = bbStaffWorkingDays(s, yr, mo);
+    var perDay = _wd ? basic / _wd : 0;
     var present=0, late=0, ot=0, otH=0;
     for(var d=1;d<=daysInMonth;d++){
       var dt = new Date(yr,mo,d).toDateString();
-      if(isWeekOff(new Date(yr,mo,d))) continue;
+      if(bbStaffOff(s, new Date(yr,mo,d))) continue;
       if(new Date(yr,mo,d)>today) continue;
       var att = (s.attendance||[]).find(function(a){return new Date(a.date).toDateString()===dt;});
       if(att&&att.checkIn){ present++; if(att.late)late++; if(bbAttIsOT(att))ot++; otH+=bbAttOtHours(att); }
     }
-    var absent     = Math.max(0, getWorkingDaysInMonth(yr, mo) - present);
+    var absent     = Math.max(0, _wd - present);
     var absentDed  = absent * perDay;
     var lateDed    = late   * (perDay * (rules.lateDeductionPct/100));
     var otBonus    = bbOtHoursMode() ? otH * bbOtHourRate(perDay) : ot * (perDay * (rules.otBonusPct/100));
@@ -13709,7 +13831,10 @@ function renderSalarySheet() {
     +'<div><div style="font-size:0.72rem;font-weight:700;color:#00C896;letter-spacing:0.06em">TOTAL PAYROLL</div>'
     +'<div style="font-size:1.6rem;font-weight:800;color:#fff">Rs.'+totalPayroll.toFixed(0)+'</div>'
     +'<div style="font-size:0.72rem;color:rgba(255,255,255,0.4)">'+FULL_MONTHS[mo]+' '+yr+' &middot; '+db.staff.length+' staff</div></div>'
+    +'<div style="display:flex;flex-direction:column;gap:6px">'
+    +'<button class="btn btn-gold" onclick="bbSalaryRegister()">📄 Salary Sheet</button>'
     +'<button class="btn btn-gold" onclick="generateAllPayslips()">All Payslips PDF</button>'
+    +'</div>'
     +'</div>'
     +'<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:700px">'
     +'<thead><tr style="background:#F7F9FF">'
@@ -13727,22 +13852,128 @@ function renderSalarySheet() {
     +'</table></div>';
 }
 
+// ── SALARY SHEET (REGISTER) — all staff, one professional A4 sheet ──
+function bbAmtWords(n){
+  n = Math.round(Number(n) || 0); if (!n) return 'Zero';
+  var a = ['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+  var b = ['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  function two(x){ return x < 20 ? a[x] : b[Math.floor(x/10)] + (x%10 ? ' ' + a[x%10] : ''); }
+  function three(x){ return (x >= 100 ? a[Math.floor(x/100)] + ' Hundred' + (x%100 ? ' ' : '') : '') + (x%100 ? two(x%100) : ''); }
+  var out = [], cr = Math.floor(n/10000000); n %= 10000000;
+  var lk = Math.floor(n/100000); n %= 100000; var th = Math.floor(n/1000); n %= 1000;
+  if (cr) out.push(three(cr) + ' Crore'); if (lk) out.push(two(lk) + ' Lakh'); if (th) out.push(two(th) + ' Thousand'); if (n) out.push(three(n));
+  return out.join(' ');
+}
+function bbSalaryRow(s, yr, mo){
+  // Same maths as the on-screen Salary Sheet, so both always match.
+  var rules = getAttendanceRules(), today = new Date();
+  var daysInMonth = new Date(yr, mo+1, 0).getDate(), wd = bbStaffWorkingDays(s, yr, mo);
+  var basic = Number(s.salary) || 0, perDay = wd ? basic / wd : 0;
+  var present = 0, late = 0, ot = 0, otH = 0;
+  for (var d = 1; d <= daysInMonth; d++) {
+    var dd = new Date(yr, mo, d); if (bbStaffOff(s, dd) || dd > today) continue;
+    var dt = dd.toDateString();
+    var att = (s.attendance || []).find(function(a){ return new Date(a.date).toDateString() === dt; });
+    if (att && att.checkIn) { present++; if (att.late) late++; if (bbAttIsOT(att)) ot++; otH += bbAttOtHours(att); }
+  }
+  var absent = Math.max(0, wd - present);
+  var absentDed = absent * perDay, lateDed = late * (perDay * (rules.lateDeductionPct/100));
+  var otAmt = bbOtHoursMode() ? otH * bbOtHourRate(perDay) : ot * (perDay * (rules.otBonusPct/100));
+  var adv = (s.advances || []).filter(function(a){ var ad = new Date(a.date); return ad.getFullYear() === yr && ad.getMonth() === mo; })
+    .reduce(function(sm, a){ return sm + (Number(a.amount) || 0); }, 0);
+  var earned = Math.max(0, basic - absentDed), gross = earned + otAmt, ded = lateDed + adv;
+  return { s:s, wd:wd, basic:basic, perDay:perDay, present:present, absent:absent, late:late, ot:ot, otH:otH,
+    earned:earned, otAmt:otAmt, gross:gross, lateDed:lateDed, adv:adv, ded:ded, net:Math.max(0, gross - ded) };
+}
+function bbSalaryRegister(mo, yr){
+  if (mo === undefined) { mo = staffSalMonth; yr = staffSalYear; }
+  var staff = db.staff || []; if (!staff.length) { toast('Pehle staff add karein', '#FF6B35'); return; }
+  var info = (db.settings && db.settings.restInfo) || {};
+  var R = function(v){ return Math.round(v).toLocaleString('en-IN'); };
+  var rows = staff.map(function(s){ return bbSalaryRow(s, yr, mo); });
+  var T = { basic:0, earned:0, otAmt:0, gross:0, lateDed:0, adv:0, ded:0, net:0 };
+  rows.forEach(function(r){ Object.keys(T).forEach(function(k){ T[k] += r[k]; }); });
+  var hrsMode = bbOtHoursMode(), dim = new Date(yr, mo+1, 0).getDate();
+  var wd = rows.every(function(r){ return r.wd === rows[0].wd; }) ? rows[0].wd : 'Staff-wise';
+  var body = rows.map(function(r, i){
+    return '<tr><td class="c">' + (i+1) + '</td>'
+      + '<td><b>' + esc(r.s.name) + '</b>' + (r.s.phone ? '<div class="sub">' + esc(r.s.phone) + '</div>' : '') + '</td>'
+      + '<td>' + esc(r.s.role || 'Staff') + '</td>'
+      + '<td class="r">' + R(r.basic) + '</td>'
+      + '<td class="c">' + r.wd + '</td><td class="c">' + r.present + '</td><td class="c">' + r.absent + '</td>'
+      + '<td class="r">' + R(r.perDay) + '</td>'
+      + '<td class="r">' + R(r.earned) + '</td>'
+      + '<td class="c">' + (hrsMode ? bbFmtHrs(r.otH) : r.ot) + '</td><td class="r">' + R(r.otAmt) + '</td>'
+      + '<td class="r b">' + R(r.gross) + '</td>'
+      + '<td class="c">' + r.late + '</td><td class="r">' + R(r.lateDed) + '</td>'
+      + '<td class="r">' + R(r.adv) + '</td>'
+      + '<td class="r">' + R(r.ded) + '</td>'
+      + '<td class="r net">' + R(r.net) + '</td>'
+      + '<td class="sig"></td></tr>';
+  }).join('');
+  var now = new Date();
+  var html = '<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Salary Sheet - ' + FULL_MONTHS[mo] + ' ' + yr + '</title><style>'
+    + '*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#111827;margin:0;padding:18px;font-size:10.5px}'
+    + '.hd{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1E3A5F;padding-bottom:10px;margin-bottom:10px}'
+    + '.rn{font-size:20px;font-weight:800;color:#1E3A5F;letter-spacing:.3px}.ri{font-size:10.5px;color:#4B5563;margin-top:3px;line-height:1.5}'
+    + '.tt{text-align:right}.tt .t1{font-size:16px;font-weight:800;letter-spacing:1px;color:#1E3A5F}.tt .t2{font-size:12px;font-weight:700;margin-top:3px}.tt .t3{font-size:10px;color:#6B7280;margin-top:3px}'
+    + '.meta{display:flex;gap:8px;margin-bottom:10px}.meta div{flex:1;border:1px solid #D1D5DB;border-radius:6px;padding:6px 8px;background:#F9FAFB}.meta label{display:block;font-size:9px;color:#6B7280;text-transform:uppercase;letter-spacing:.5px}.meta span{font-size:13px;font-weight:800}'
+    + 'table{width:100%;border-collapse:collapse}th,td{border:1px solid #9CA3AF;padding:5px 4px;vertical-align:middle}'
+    + 'thead th{background:#1E3A5F;color:#fff;font-size:9.5px;font-weight:700;text-align:center}thead tr.g th{background:#2B4C7E;font-size:10px;letter-spacing:.5px}'
+    + 'tbody tr:nth-child(even) td{background:#F3F6FA}.c{text-align:center}.r{text-align:right;white-space:nowrap}.b{font-weight:700}'
+    + '.sub{font-size:9px;color:#6B7280}.net{font-weight:800;background:#ECFDF5!important;color:#065F46}.sig{width:70px}'
+    + 'tfoot td{background:#E5E7EB;font-weight:800}'
+    + '.words{margin-top:8px;font-size:11px;border:1px dashed #9CA3AF;padding:6px 8px;border-radius:6px}'
+    + '.signs{display:flex;justify-content:space-between;margin-top:42px}.signs div{width:30%;text-align:center;border-top:1px solid #111827;padding-top:5px;font-weight:700;font-size:10.5px}'
+    + '.ft{margin-top:14px;text-align:center;font-size:9px;color:#9CA3AF}'
+    + '.bar{text-align:center;margin:14px 0}.bar button{background:#1E3A5F;color:#fff;border:none;padding:10px 22px;border-radius:8px;font-weight:700;cursor:pointer;font-size:13px}'
+    + '@media print{.bar{display:none}body{padding:0}@page{size:A4 landscape;margin:8mm}}'
+    + '</style></head><body>'
+    + '<div class="hd"><div><div class="rn">' + esc(info.name || 'My Restaurant') + '</div><div class="ri">'
+    + (info.addr ? esc(info.addr) + '<br>' : '') + (info.phone ? 'Ph: ' + esc(info.phone) : '') + (info.gst ? (info.phone ? ' &nbsp;|&nbsp; ' : '') + 'GSTIN: ' + esc(info.gst) : '') + '</div></div>'
+    + '<div class="tt"><div class="t1">SALARY SHEET</div><div class="t2">For the month of ' + FULL_MONTHS[mo] + ' ' + yr + '</div><div class="t3">Generated: ' + now.toLocaleDateString('en-IN') + ' ' + now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}) + '</div></div></div>'
+    + '<div class="meta"><div><label>Total Staff</label><span>' + rows.length + '</span></div>'
+    + '<div><label>Days in Month / Working Days</label><span>' + dim + ' / ' + wd + '</span></div>'
+    + '<div><label>Gross Earnings</label><span>Rs. ' + R(T.gross) + '</span></div>'
+    + '<div><label>Total Deductions</label><span>Rs. ' + R(T.ded) + '</span></div>'
+    + '<div style="background:#ECFDF5;border-color:#6EE7B7"><label>Net Salary Payable</label><span style="color:#065F46">Rs. ' + R(T.net) + '</span></div></div>'
+    + '<table><thead>'
+    + '<tr class="g"><th colspan="4">EMPLOYEE</th><th colspan="4">ATTENDANCE</th><th colspan="4">EARNINGS</th><th colspan="4">DEDUCTIONS</th><th rowspan="2">NET<br>PAYABLE</th><th rowspan="2">SIGNATURE</th></tr>'
+    + '<tr><th>S.No</th><th style="min-width:110px">Employee Name</th><th>Designation</th><th>Monthly Salary</th>'
+    + '<th>Working Days</th><th>Present</th><th>Absent</th><th>Per Day</th>'
+    + '<th>Earned Salary</th><th>OT ' + (hrsMode ? 'Hrs' : 'Days') + '</th><th>OT Amount</th><th>Gross Earnings</th>'
+    + '<th>Late</th><th>Late Fine</th><th>Advance</th><th>Total Ded.</th></tr>'
+    + '</thead><tbody>' + body + '</tbody>'
+    + '<tfoot><tr><td colspan="3" class="r">TOTAL</td><td class="r">' + R(T.basic) + '</td><td></td><td></td><td></td><td></td>'
+    + '<td class="r">' + R(T.earned) + '</td><td></td><td class="r">' + R(T.otAmt) + '</td><td class="r">' + R(T.gross) + '</td>'
+    + '<td></td><td class="r">' + R(T.lateDed) + '</td><td class="r">' + R(T.adv) + '</td><td class="r">' + R(T.ded) + '</td>'
+    + '<td class="r net">' + R(T.net) + '</td><td></td></tr></tfoot></table>'
+    + '<div class="words"><b>Net Salary Payable (in words):</b> Rupees ' + bbAmtWords(T.net) + ' Only</div>'
+    + '<div class="signs"><div>Prepared By</div><div>Checked By</div><div>Authorised Signatory</div></div>'
+    + '<div class="ft">This is a computer generated salary sheet &middot; Amounts in Rs. (rounded) &middot; Powered by BillBlitz</div>'
+    + '<div class="bar"><button onclick="window.print()">🖨️ Print / Save PDF</button></div>'
+    + '</body></html>';
+  var w = window.open('', '_blank', 'width=1100,height=700');
+  if (!w) { toast('Allow popups!', '#FF6B35'); return; }
+  w.document.write(html); w.document.close();
+}
+
 // ── PAYSLIP PDF ────────────────────────────────────────────
 function generatePayslip(staffId, mo, yr) {
   var s = db.staff.find(function(x){return x.id===staffId;}); if(!s) return;
   var info = (db.settings&&db.settings.restInfo)||{};
   var daysInMonth = new Date(yr,mo+1,0).getDate();
   var today = new Date();
-  var basic=s.salary||0, perDay=basic/getWorkingDaysInMonth(yr,mo);
+  var _wd=bbStaffWorkingDays(s,yr,mo), basic=s.salary||0, perDay=_wd?basic/_wd:0;
   var present=0,late=0,ot=0,otH=0;
   for(var d=1;d<=daysInMonth;d++){
     var dt=new Date(yr,mo,d).toDateString();
-    if(isWeekOff(new Date(yr,mo,d))) continue;
+    if(bbStaffOff(s,new Date(yr,mo,d))) continue;
     if(new Date(yr,mo,d)>today) continue;
     var att=(s.attendance||[]).find(function(a){return new Date(a.date).toDateString()===dt;});
     if(att&&att.checkIn){present++;if(att.late)late++;if(bbAttIsOT(att))ot++;otH+=bbAttOtHours(att);}
   }
-  var absent=Math.max(0,getWorkingDaysInMonth(yr,mo)-present);
+  var absent=Math.max(0,_wd-present);
   var absentDed=absent*perDay, lateDed=late*(perDay*0.5), otBonus=bbOtHoursMode()?otH*bbOtHourRate(perDay):ot*(perDay*1.5);
   var advDed=(s.advances||[]).filter(function(a){
     var ad=new Date(a.date);return ad.getFullYear()===yr&&ad.getMonth()===mo;
@@ -13783,7 +14014,7 @@ function generatePayslip(staffId, mo, yr) {
     +'</div>'
     +'</div>'
     +'<div class="info-grid">'
-    +'<div class="info-item"><label>Working Days</label><span>'+getWorkingDaysInMonth(yr,mo)+' days</span></div>'
+    +'<div class="info-item"><label>Working Days</label><span>'+_wd+' days</span></div>'
     +'<div class="info-item"><label>Days Present</label><span style="color:#16A34A">'+present+' days</span></div>'
     +'<div class="info-item"><label>Absent Days</label><span style="color:#DC2626">'+absent+' days</span></div>'
     +'<div class="info-item"><label>Late Arrivals</label><span style="color:#D97706">'+late+' times</span></div>'
@@ -13826,29 +14057,35 @@ function generateAllPayslips() {
 var DAYS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 
 function renderSchedule() {
+  bbRenderShiftTimes();
   var el = document.getElementById('schedule-table'); if(!el) return;
   if(!db.staff||!db.staff.length){
     el.innerHTML='<tr><td colspan="8" style="text-align:center;padding:20px;color:#9CA3AF">No staff added yet</td></tr>';return;
   }
+  var defs = bbShiftDefs();
   var todayIdx = new Date().getDay(); todayIdx = todayIdx===0?6:todayIdx-1;
   var header = '<thead><tr><th style="text-align:left;padding:8px;font-size:0.75rem;color:#6B7A99;border-bottom:2px solid #E2E8F5">Staff</th>'
     +DAYS.map(function(d,i){
-      return '<th style="text-align:center;padding:8px;font-size:0.72rem;border-bottom:2px solid #E2E8F5;'+(i===todayIdx?'color:#2563EB;font-weight:800':'color:#6B7A99')+'">'+d+'</th>';
+      return '<th style="text-align:center;padding:8px 4px;font-size:0.72rem;border-bottom:2px solid #E2E8F5;'+(i===todayIdx?'color:#2563EB;font-weight:800':'color:#6B7A99')+'">'+d+'</th>';
     }).join('')+'</tr></thead>';
   var tbody = db.staff.map(function(s){
-    var sch = s.schedule||{};
+    var r = s.roster || {};
     var ini = s.name.split(' ').map(function(w){return w[0]||'';}).join('').toUpperCase().slice(0,2);
     var cells = DAYS.map(function(d){
-      var st  = sch[d]||'off';
-      var cfg = {on:{bg:'#DCFCE7',cl:'#16A34A',lbl:'On Duty'},off:{bg:'#F1F5F9',cl:'#9CA3AF',lbl:'Off'},leave:{bg:'#FEF3C7',cl:'#D97706',lbl:'Leave'}};
-      var c   = cfg[st]||cfg.off;
-      return '<td style="text-align:center;padding:5px">'
-        +'<span style="background:'+c.bg+';color:'+c.cl+';border-radius:6px;padding:4px 6px;font-size:0.65rem;font-weight:700;cursor:pointer;display:inline-block;min-width:52px" data-sid="'+s.id+'" data-day="'+d+'" onclick="toggleSchedule(this.dataset.sid,this.dataset.day)">'+c.lbl+'</span>'
+      var v = r[d] || '';
+      var bg = v==='off' ? '#FEE2E2' : (defs[v] ? defs[v].color : '#F8FAFC');
+      var cl = v==='off' ? '#DC2626' : (defs[v] ? defs[v].textColor : '#9CA3AF');
+      var opts = '<option value=""'+(v===''?' selected':'')+'>—</option>'
+        + Object.keys(defs).map(function(k){ return '<option value="'+k+'"'+(v===k?' selected':'')+'>'+defs[k].name+'</option>'; }).join('')
+        + '<option value="off"'+(v==='off'?' selected':'')+'>Off</option>';
+      return '<td style="text-align:center;padding:4px 2px">'
+        +'<select data-sid="'+s.id+'" data-day="'+d+'" onchange="bbSetRoster(this.dataset.sid,this.dataset.day,this.value)" style="background:'+bg+';color:'+cl+';border:1px solid #E2E8F5;border-radius:6px;padding:4px 2px;font-size:0.66rem;font-weight:700;min-width:66px;font-family:inherit">'+opts+'</select>'
+        +(defs[v] ? '<div style="font-size:0.56rem;color:#9CA3AF;margin-top:2px">'+defs[v].start+'–'+defs[v].end+'</div>' : '')
         +'</td>';
     }).join('');
     return '<tr style="border-bottom:1px solid #F7F9FF">'
       +'<td style="padding:8px"><div style="display:flex;align-items:center;gap:8px">'
-      +'<div style="width:28px;height:28px;border-radius:50%;background:#1A2B3C;color:#FFD700;display:flex;align-items:center;justify-content:center;font-size:0.65rem;font-weight:800">'+ini+'</div>'
+      +'<div style="width:28px;height:28px;border-radius:50%;background:#1A2B3C;color:#FFD700;display:flex;align-items:center;justify-content:center;font-size:0.65rem;font-weight:800;flex-shrink:0">'+ini+'</div>'
       +'<div><div style="font-weight:700;font-size:0.78rem">'+esc(s.name.split(' ')[0])+'</div>'
       +'<div style="font-size:0.65rem;color:#9CA3AF">'+esc(s.role||'')+'</div></div>'
       +'</div></td>'+cells+'</tr>';
@@ -13856,13 +14093,52 @@ function renderSchedule() {
   el.innerHTML = header+'<tbody>'+tbody+'</tbody>';
 }
 
-function toggleSchedule(staffId, day) {
+function bbSetRoster(staffId, day, val) {
   var s = db.staff.find(function(x){return x.id===staffId;}); if(!s) return;
-  if(!s.schedule) s.schedule = {};
-  var cur  = s.schedule[day]||'off';
-  var next = cur==='off'?'on':cur==='on'?'leave':'off';
-  s.schedule[day] = next;
+  if(!s.roster) s.roster = {};
+  if(val) s.roster[day] = val; else delete s.roster[day];
   save(); renderSchedule();
+}
+
+// Weekly rotation: Morning → Evening → Night → Morning (Full Day / Off stay).
+function bbRotateShifts() {
+  var map = { morning:'evening', evening:'night', night:'morning' }, n = 0;
+  (db.staff||[]).forEach(function(s){
+    if(!s.roster) return;
+    DAYS.forEach(function(d){ var v = s.roster[d]; if(map[v]){ s.roster[d] = map[v]; n++; } });
+  });
+  if(!n){ toast('Rotate karne ke liye pehle Morning / Evening / Night shift set karein','#FF6B35'); return; }
+  save(); renderSchedule(); toast('🔄 Shifts rotate ho gayi (Morning → Evening → Night)','#00A878');
+}
+
+function bbRenderShiftTimes() {
+  var box = document.getElementById('shift-times-box'); if(!box) return;
+  var defs = bbShiftDefs();
+  box.innerHTML = Object.keys(defs).map(function(k){
+    var d = defs[k];
+    return '<div style="display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:6px;align-items:center;margin-bottom:6px">'
+      +'<span style="background:'+d.color+';color:'+d.textColor+';border-radius:6px;padding:6px 8px;font-size:0.75rem;font-weight:800;text-align:center">'+d.name+'</span>'
+      +'<input class="form-inp" type="time" id="sh-'+k+'-start" value="'+d.start+'" style="padding:6px"/>'
+      +'<input class="form-inp" type="time" id="sh-'+k+'-end" value="'+d.end+'" style="padding:6px"/>'
+      +'</div>';
+  }).join('')
+  +'<div style="display:flex;gap:8px;align-items:center;margin:8px 0">'
+  +'<label style="font-size:0.75rem;font-weight:700;color:#6B7A99;flex:1">Late grace (minutes) — shift start ke itne minute baad tak Late nahi</label>'
+  +'<input class="form-inp" type="number" min="0" max="180" id="sh-grace" value="'+bbShiftGrace()+'" style="width:80px;padding:6px"/>'
+  +'</div>'
+  +'<button class="btn btn-primary btn-full" onclick="bbSaveShiftTimes()">Save Shift Timings</button>';
+}
+function bbSaveShiftTimes() {
+  if(!db.settings) db.settings = {};
+  var cfg = {};
+  Object.keys(SHIFTS).forEach(function(k){
+    var a = (document.getElementById('sh-'+k+'-start')||{}).value, b = (document.getElementById('sh-'+k+'-end')||{}).value;
+    if(a && b) cfg[k] = { start:a, end:b };
+  });
+  db.settings.shiftTimes = cfg;
+  var g = parseInt((document.getElementById('sh-grace')||{}).value, 10);
+  db.settings.shiftGraceMin = isNaN(g) ? 15 : Math.max(0, g);
+  save(); renderSchedule(); toast('✅ Shift timings saved','#00A878');
 }
 
 // ── LEAVE MANAGEMENT ───────────────────────────────────────
@@ -14104,8 +14380,10 @@ function saveBackdate(staffId) {
       absent:   status==='absent',
       halfDay:  status==='halfday',
       leave:    status==='leave',
-      late:     checkIn > getLateThreshold(),
-      ot:       checkOut >= getOTThreshold(),
+      late:     bbIsLate(s, new Date(date), checkIn),
+      ot:       bbIsOtTime(s, new Date(date), checkOut),
+      shift:    bbShiftStamp(s, new Date(date)).shift,
+      shiftHrs: bbShiftStamp(s, new Date(date)).shiftHrs,
       otManualHours: bdOtMan,
       note:     note,
       editedBy: currentRole || 'owner',
@@ -14236,16 +14514,16 @@ function getLaborCostData() {
   var today = new Date();
   var totalPayroll = 0;
   (db.staff||[]).forEach(function(s){
-    var basic=s.salary||0, perDay=basic/getWorkingDaysInMonth(yr,mo);
+    var _wd=bbStaffWorkingDays(s,yr,mo), basic=s.salary||0, perDay=_wd?basic/_wd:0;
     var present=0,late=0,ot=0,otH=0;
     for(var d=1;d<=daysInMonth;d++){
       var dt=new Date(yr,mo,d).toDateString();
-      if(isWeekOff(new Date(yr,mo,d))) continue;
+      if(bbStaffOff(s,new Date(yr,mo,d))) continue;
       if(new Date(yr,mo,d)>today) continue;
       var att=(s.attendance||[]).find(function(a){return new Date(a.date).toDateString()===dt;});
       if(att&&att.checkIn){present++;if(att.late)late++;if(bbAttIsOT(att))ot++;otH+=bbAttOtHours(att);}
     }
-    var absent=Math.max(0,getWorkingDaysInMonth(yr,mo)-present);
+    var absent=Math.max(0,_wd-present);
     var advDed=(s.advances||[]).filter(function(a){var ad=new Date(a.date);return ad.getFullYear()===yr&&ad.getMonth()===mo;}).reduce(function(sm,a){return sm+a.amount;},0);
     var net=Math.max(0,basic-(absent*perDay)-(late*perDay*0.5)-advDed+(bbOtHoursMode()?otH*bbOtHourRate(perDay):ot*perDay*1.5));
     totalPayroll+=net;
@@ -14261,18 +14539,18 @@ function getLaborCostData() {
 function waPayslip(staffId, mo, yr) {
   var s = db.staff.find(function(x){return x.id===staffId;}); if(!s) return;
   if(!s.phone){toast('Staff ka phone number add karo pehle!','#FF6B35');return;}
-  var basic=s.salary||0, perDay=basic/getWorkingDaysInMonth(yr,mo);
+  var _wd=bbStaffWorkingDays(s,yr,mo), basic=s.salary||0, perDay=_wd?basic/_wd:0;
   var daysInMonth=new Date(yr,mo+1,0).getDate();
   var today=new Date();
   var present=0,late=0,ot=0,otH=0;
   for(var d=1;d<=daysInMonth;d++){
     var dt=new Date(yr,mo,d).toDateString();
-    if(isWeekOff(new Date(yr,mo,d))) continue;
+    if(bbStaffOff(s,new Date(yr,mo,d))) continue;
     if(new Date(yr,mo,d)>today) continue;
     var att=(s.attendance||[]).find(function(a){return new Date(a.date).toDateString()===dt;});
     if(att&&att.checkIn){present++;if(att.late)late++;if(bbAttIsOT(att))ot++;otH+=bbAttOtHours(att);}
   }
-  var absent=Math.max(0,getWorkingDaysInMonth(yr,mo)-present);
+  var absent=Math.max(0,_wd-present);
   var advDed=(s.advances||[]).filter(function(a){var ad=new Date(a.date);return ad.getFullYear()===yr&&ad.getMonth()===mo;}).reduce(function(sm,a){return sm+a.amount;},0);
   var net=Math.max(0,basic-(absent*perDay)-(late*perDay*0.5)-advDed+(bbOtHoursMode()?otH*bbOtHourRate(perDay):ot*perDay*1.5));
   var info=(db.settings&&db.settings.restInfo)||{};
@@ -14382,8 +14660,10 @@ function saveQuickAtt(staffId, dateStr) {
       checkOut: status==='present' ? checkOut : null,
       absent:   status==='absent',
       halfDay:  status==='halfday',
-      late:     checkIn > getLateThreshold(),
-      ot:       status==='present' && checkOut >= getOTThreshold(),
+      late:     bbIsLate(s, new Date(dateStr), checkIn),
+      ot:       status==='present' && bbIsOtTime(s, new Date(dateStr), checkOut),
+      shift:    bbShiftStamp(s, new Date(dateStr)).shift,
+      shiftHrs: bbShiftStamp(s, new Date(dateStr)).shiftHrs,
       otManualHours: status==='present' ? qaOtMan : null,
       note:     note || ('Backdated - '+status),
       editedBy: currentRole || 'owner',
