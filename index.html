@@ -1187,7 +1187,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.12-2</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.12-4</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -7631,7 +7631,7 @@ function printKOTRoundViaOverlay(items, roundNum) {
 // create another kitchen ticket — it is purely a re-print of existing paper,
 // so the live send flow and the Kitchen queue stay exactly as they were.
 function showReprintKotModal() {
-  var hist = order.kotHistory || [];
+  var hist = (order.kotHistory || []).filter(function(h){ return h.items && h.items.length; });
   if (!hist.length) { toast('Abhi tak koi KOT bheja nahi gaya.', '#FF6B35'); return; }
   var mode = getPrinterMode();
   var rows = hist.slice().reverse().map(function(h) {
@@ -8921,7 +8921,8 @@ async function completeBill(payment){
 }
 async function _completeBillInner(payment){
   if(!order.items.length){ toast('Add items to the order first!','#FF6B35'); return; }
-  var _dupBill = order.tableId ? bbCartAlreadyBilled(order.tableId, order) : null;
+  var _editBill = order.tableId ? bbPendingBillOfTable(order.tableId) : null;
+  var _dupBill = (order.tableId && !_editBill) ? bbCartAlreadyBilled(order.tableId, order) : null;
   if (_dupBill) {
     var _goAgain = confirm('⚠️ ' + (order.tableName || 'Is table') + ' ka bill isi items ke saath pehle hi ban chuka hai\n'
       + 'Bill ' + displayBillNo(_dupBill) + ' · ' + fmtTime(_dupBill.date) + ' · ' + fmt(_dupBill.total) + '\n\n'
@@ -8957,19 +8958,34 @@ async function _completeBillInner(payment){
   const taxable=Math.max(0,sub-disc);
   const tax=taxable*taxPct/100;
   const total=taxable+tax;
-  const orderId=uid();
-  const billNo = await getNextBillNumber();
   const gstCfg = getGSTConfig();
-  const o={id:orderId,billNo:billNo,date:new Date().toISOString(),items:[...order.items],subtotal:sub,tax,taxPct,discount:disc,discountPct:discPct,gstType:gstCfg.type,total,payment,customerId:order.customerId,tableId:order.tableId,tableName:order.tableName};
+  var _kh = order.kotHistory || [];
+  var _kotAt = (_kh.length && _kh[0].at) ? _kh[0].at : '';
+  var o;
+  if (_editBill) {
+    // Same bill, same bill no. — just new items / totals.
+    o = _editBill;
+    bbRestoreStockUsed(o);
+    Object.assign(o, { items:[...order.items], subtotal:sub, tax:tax, taxPct:taxPct, discount:disc, discountPct:discPct, gstType:gstCfg.type, total:total,
+      customerId:order.customerId, tableName:order.tableName, editedAt:new Date().toISOString(), editCount:(o.editCount||0)+1,
+      kotStartAt: o.kotStartAt || _kotAt, kotRounds: Math.max(o.kotRounds||0, order.kotRound||0) });
+    if (autoStockOn()) { var _su2 = deductStockForItems(o.items); if (_su2.length) o.stockUsed = _su2; }
+  } else {
+  const _newId=uid();
+  const billNo = await getNextBillNumber();
+  o={id:_newId,billNo:billNo,date:new Date().toISOString(),items:[...order.items],subtotal:sub,tax,taxPct,discount:disc,discountPct:discPct,gstType:gstCfg.type,total,payment,customerId:order.customerId,tableId:order.tableId,tableName:order.tableName};
+  if (_kotAt) { o.kotStartAt = _kotAt; o.kotRounds = order.kotRound || _kh.length || 1; }
   // Inventory: deduct what this sale consumed (recipe ingredients, or the
   // direct-sale stock item). Stored on the bill so a return can reverse it
   // and reports can show consumption.
   if (autoStockOn()) { var _su = deductStockForItems(o.items); if (_su.length) o.stockUsed = _su; }
   db.orders.unshift(o);
+  }
+  const orderId = o.id;
   // ☁️ Cloud sync
   cloudSave('orders', orderId, o);
-  // add loyalty stamp if customer selected
-  if(order.customerId){
+  // add loyalty stamp if customer selected (not again when a bill is edited)
+  if(order.customerId && !_editBill){
     const c=db.customers.find(x=>x.id===order.customerId);
     if(c){
       c.stamps=(c.stamps||0)+1;
@@ -9031,7 +9047,9 @@ function showBillReceipt(o){
       <button class="btn btn-outline" onclick="closeModal()">Close</button>
     </div>
     ${(function(){ var loc = (o.payment === 'pending' && bbCanCollectPayment()) ? bbBillLocation(o) : null;
-      return loc ? `<button class="btn btn-full" style="margin-top:10px;padding:13px;background:linear-gradient(135deg,#16A34A,#15803D);color:#fff;font-weight:800" data-lid="${esc(loc.id)}" data-kind="${loc.kind}" onclick="closeModal();showPaymentModeModal(this.dataset.lid,this.dataset.kind)">💰 Collect Payment</button>` : ''; })()}`;
+      return loc ? `<button class="btn btn-full" style="margin-top:10px;padding:13px;background:linear-gradient(135deg,#16A34A,#15803D);color:#fff;font-weight:800" data-lid="${esc(loc.id)}" data-kind="${loc.kind}" onclick="closeModal();showPaymentModeModal(this.dataset.lid,this.dataset.kind)">💰 Collect Payment</button>` : ''; })()}
+    ${(function(){ var lc = o.payment === 'pending' ? bbBillLocation(o) : null;
+      return (lc && lc.kind === 'table') ? `<button class="btn btn-outline btn-full" style="margin-top:8px;color:#2563EB;border-color:#93C5FD" data-tid="${esc(lc.id)}" onclick="bbEditBillItems(this.dataset.tid)">✏️ Edit Items (Add / Remove)</button>` : ''; })()}`;
   openModal();
 }
 
@@ -12310,7 +12328,8 @@ function renderTables() {
       '<div class="table-card-name">'+esc(t.name)+'</div>'+
       '<div class="table-card-cap">👥 '+t.capacity+' seats</div>'+
       '<div class="table-card-status">'+statusLabel+'</div>'+
-      (o?'<div style="font-size:0.68rem;color:#6B7A99;margin-top:3px">₹'+o.total.toFixed(2)+'</div>':'')+
+      (o&&t.status==='bill'?'<div style="font-size:0.68rem;color:#6B7A99;margin-top:3px">₹'+o.total.toFixed(2)+'</div>':'')+
+      (t.status==='occupied'?(function(){ var li=(order.tableId===t.id)?order.items:((tableOrders[t.id]&&tableOrders[t.id].items)||[]); var amt=li.reduce(function(a,i){return a+(Number(i.price)||0)*(Number(i.qty)||0);},0); var n=li.reduce(function(a,i){return a+(Number(i.qty)||0);},0); return amt>0?'<div style="font-size:0.78rem;font-weight:800;color:#B45309;margin-top:3px">₹'+amt.toFixed(2)+'</div><div style="font-size:0.6rem;color:#92400E">'+n+' item'+(n>1?'s':'')+' · running</div>':''; })():'')+
       tableKotTimerHtml(t)+
       '</div>';
   }).join('');
@@ -12322,7 +12341,16 @@ function renderTables() {
 function tableKotStartAt(t){
   var to = (typeof tableOrders !== 'undefined' && tableOrders) ? tableOrders[t.id] : null;
   var h = to && to.kotHistory;
-  return (h && h.length && h[0].at) ? h[0].at : '';
+  if (h && h.length && h[0].at) return h[0].at;
+  // Bill generated (or being edited) but not paid yet: keep the clock from
+  // the first KOT, saved on the bill. Stops once payment is collected.
+  var o = (t.orderId && typeof bbPendingBillOfTable === 'function') ? bbPendingBillOfTable(t.id) : null;
+  return (o && o.kotStartAt) ? o.kotStartAt : '';
+}
+function tableKotRounds(t){
+  var to = tableOrders[t.id], n = (to && to.kotHistory) ? to.kotHistory.length : 0;
+  var o = (t.orderId && typeof bbPendingBillOfTable === 'function') ? bbPendingBillOfTable(t.id) : null;
+  return Math.max(n, (o && o.kotRounds) || 0, (to && to.kotRound) || 0);
 }
 function kotElapsedLabel(at){
   var mins = Math.max(0, Math.floor((Date.now() - new Date(at).getTime()) / 60000));
@@ -12331,7 +12359,7 @@ function kotElapsedLabel(at){
 function tableKotTimerHtml(t){
   if (t.status === 'empty') return '';
   var at = tableKotStartAt(t); if (!at) return '';
-  var rounds = (tableOrders[t.id].kotHistory || []).length;
+  var rounds = tableKotRounds(t);
   return '<div class="tbl-kot-timer" data-kot-at="'+esc(at)+'" style="margin-top:5px;display:inline-block;background:#1A2B3C;color:#fff;font-size:0.68rem;font-weight:800;padding:2px 8px;border-radius:10px">⏱ <span class="tkt-v">'+kotElapsedLabel(at)+'</span>'+(rounds>1?' · R'+rounds:'')+'</div>';
 }
 setInterval(function(){
@@ -12402,6 +12430,44 @@ function showQuickBillPaymentModal() {
   openModal();
 }
 
+// ── EDIT A GENERATED BILL (until payment is collected) ──────────
+// The bill's items go back into the table's cart; "Generate Bill" then
+// UPDATES the same bill (same bill no.) instead of making a second one.
+function bbPendingBillOfTable(tid){
+  var t = (db.tables || []).find(function(x){ return x.id === tid; });
+  if (!t || !t.orderId) return null;
+  var o = (db.orders || []).find(function(x){ return x.id === t.orderId; });
+  return (o && o.payment === 'pending') ? o : null;
+}
+function bbEditBillItems(tid){
+  var t = (db.tables || []).find(function(x){ return x.id === tid; }); if (!t) return;
+  var o = bbPendingBillOfTable(tid);
+  if (!o) { toast('Is bill ka payment ho chuka hai — ab edit nahi ho sakta', '#FF6B35'); return; }
+  try { closeModal(); } catch(e){}
+  if (!(tableOrders[tid] && (tableOrders[tid].items || []).length)) {
+    var sent = {};
+    (o.items || []).forEach(function(i){ sent[i.menuId] = (sent[i.menuId] || 0) + (Number(i.qty) || 0); });
+    tableOrders[tid] = { items: JSON.parse(JSON.stringify(o.items || [])), customerId: o.customerId || '', tableId: tid, tableName: t.name,
+      locationType: 'table', kotSent: sent, kotRound: o.kotRounds || 1,
+      kotHistory: o.kotStartAt ? [{ round: 1, at: o.kotStartAt, items: [] }] : [], taxManuallySet: true };
+  }
+  t.status = 'occupied';
+  save(); if (typeof scheduleLiveOrderSync === 'function') scheduleLiveOrderSync();
+  loadTableToBilling(tid, t.name);
+  setTimeout(function(){
+    var tx = document.getElementById('bill-tax-pct'), dc = document.getElementById('bill-discount');
+    if (tx) tx.value = Number(o.taxPct) || 0;
+    if (dc) dc.value = Number(o.discountPct) || 0;
+    if (typeof recalcBill === 'function') recalcBill();
+    toast('✏️ Bill ' + displayBillNo(o) + ' edit mode — items badal kar "Generate Bill" dabayein', '#2563EB');
+  }, 320);
+}
+function bbRestoreStockUsed(o){
+  if (!o || !o.stockUsed || !o.stockUsed.length) return;
+  o.stockUsed.forEach(function(u){ var inv = findInv(u.invId); if (inv) inv.qty = r3((Number(inv.qty) || 0) + (Number(u.qty) || 0)); });
+  o.stockUsed = [];
+}
+
 function loadTableToBilling(tableId, tableName) {
   setPage('billing');
   setTimeout(function(){
@@ -12446,11 +12512,13 @@ function tableAction(tableId) {
       '<div style="font-size:1.3rem;font-weight:800;margin-top:4px">₹'+displayTotal.toFixed(2)+'</div>'+
       '</div>'+
       '<div style="display:flex;flex-direction:column;gap:8px">'+
-      '<button class="btn btn-primary btn-full" data-tid="'+t.id+'" data-tname="'+esc(t.name)+'" onclick="closeModal();loadTableToBilling(this.dataset.tid,this.dataset.tname)">➕ Add Items</button>'+
-      (t.status==='occupied'?'<button class="btn btn-green btn-full" data-tid="'+t.id+'" data-tname="'+esc(t.name)+'" onclick="quickGenerateBillForTable(this.dataset.tid,this.dataset.tname)">🧾 Generate Bill</button>':'')+
+      (t.status==='bill' && o && o.payment==='pending'
+        ? '<button class="btn btn-primary btn-full" data-tid="'+t.id+'" onclick="bbEditBillItems(this.dataset.tid)">✏️ Edit Items (Add / Remove)</button>'
+        : '<button class="btn btn-primary btn-full" data-tid="'+t.id+'" data-tname="'+esc(t.name)+'" onclick="closeModal();loadTableToBilling(this.dataset.tid,this.dataset.tname)">'+(t.status==='occupied'&&o?'✏️ Edit Items':'➕ Add Items')+'</button>')+
+      (t.status==='occupied'?'<button class="btn btn-green btn-full" data-tid="'+t.id+'" data-tname="'+esc(t.name)+'" onclick="quickGenerateBillForTable(this.dataset.tid,this.dataset.tname)">🧾 '+(o?'Update Bill':'Generate Bill')+'</button>':'')+
       qrBtn2+
-      (o?getBillPrintButtonFullHtml(o.id):'')+
-      (o&&bbCanCollectPayment()?'<button class="btn btn-outline btn-full" onclick="closeModal();showPaymentModeModal(\''+t.id+'\',\'table\')">💰 Collect Payment</button>':'')+
+      (o&&t.status==='bill'?getBillPrintButtonFullHtml(o.id):'')+
+      (o&&t.status==='bill'&&bbCanCollectPayment()?'<button class="btn btn-outline btn-full" onclick="closeModal();showPaymentModeModal(\''+t.id+'\',\'table\')">💰 Collect Payment</button>':'')+
       (canClearTableOrRoom()?'<button class="btn btn-red btn-full" onclick="closeModal();clearTable(\''+t.id+'\')">🗑️ Clear Table</button>':'')+
       '</div>';
     openModal();
