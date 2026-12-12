@@ -1187,7 +1187,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.10-4</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.12-1</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -1989,6 +1989,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
           </div>
           <button class="bt-conn-btn connect" id="bt-btn" onclick="btConnect()">🔵 Connect</button>
         </div>
+        <div id="bt-alt-btns"></div>
         <div class="bt-paper-row">
           <span style="font-size:0.8rem;font-weight:700;color:rgba(255,255,255,0.5)">📄 Paper:</span>
           <select class="bt-paper-sel" id="bt-paper" onchange="btSetPaper(this.value)">
@@ -15737,6 +15738,116 @@ var BT_EXTRA_SERVICES = [
   '0000180a-0000-1000-8000-00805f9b34fb'
 ];
 var _btLastServices = [];
+// ── CLASSIC BLUETOOTH / USB printers (Web Serial) + RawBT (Android) ──
+// Many thermal printers (e.g. Bluprints "BTprinter…") speak only Classic
+// Bluetooth (SPP), which Web Bluetooth (BLE) cannot open — they show in the
+// list but never connect. Chrome / Edge reach them through Web Serial:
+//   • Windows / Mac PC: pair the printer in the OS Bluetooth settings first
+//     (or plug USB), then "Classic BT / USB" here.
+//   • Android: same button on recent Chrome; else the free RawBT app.
+var BB_SPP_UUID = '00001101-0000-1000-8000-00805f9b34fb';
+var bbSerial = { port: null, writer: null, name: '' };
+var btMode = 'ble';               // 'ble' | 'serial' | 'rawbt'
+function bbIsAndroid(){ return /Android/i.test(navigator.userAgent || ''); }
+function bbSerialName(port){
+  try {
+    var i = port.getInfo ? port.getInfo() : {};
+    if (i.bluetoothServiceClassId) return 'Bluetooth Printer (Classic)';
+    if (i.usbVendorId) return 'USB Printer';
+  } catch(e){}
+  return 'Serial Printer';
+}
+async function bbSerialOpen(port){
+  try { await port.open({ baudRate: 9600 }); }
+  catch (e) { if (!/already open/i.test(String(e && e.message))) throw e; }
+  bbSerial.port = port;
+  bbSerial.writer = port.writable.getWriter();
+  bbSerial.name = bbSerialName(port);
+  btMode = 'serial'; btChar = { serial: true }; btConnected = true;
+  try { localStorage.setItem('bb-bt-mode', 'serial'); localStorage.setItem('bb-bt-printer', bbSerial.name); } catch(e){}
+  btSetUI('connected', bbSerial.name, '✅ Ready to print! (Classic BT / USB)');
+}
+async function btConnectSerial(){
+  if (!('serial' in navigator)) {
+    if (bbIsAndroid()) { btUseRawBT(); return; }
+    toast('Is browser mein Classic Bluetooth/USB support nahi — Google Chrome ya Microsoft Edge use karein', '#FF6B35');
+    return;
+  }
+  try { closeModal(); } catch(e){}
+  btSetUI('connecting', 'Classic BT / USB', 'Printer chunein...');
+  try {
+    var port = await navigator.serial.requestPort({ allowedBluetoothServiceClassIds: [BB_SPP_UUID] });
+    await bbSerialOpen(port);
+    toast('✅ Printer connected!', '#00A878');
+  } catch (err) {
+    btConnected = false; btChar = null;
+    if (err && err.name === 'NotFoundError') {
+      btSetUI('', 'No printer selected', 'List khaali ho to pehle printer ko phone/PC ki Bluetooth settings mein Pair karein');
+      showBtSerialHelp();
+    } else {
+      btSetUI('error', 'Connect nahi hua', String((err && err.message) || err));
+      showBtSerialHelp(String((err && err.message) || err));
+    }
+  }
+}
+function btUseRawBT(){
+  try { closeModal(); } catch(e){}
+  btMode = 'rawbt'; btChar = { rawbt: true }; btConnected = true;
+  try { localStorage.setItem('bb-bt-mode', 'rawbt'); localStorage.setItem('bb-bt-printer', 'RawBT app'); } catch(e){}
+  btSetUI('connected', 'RawBT app (Classic Bluetooth)', '✅ Print RawBT app se jayega');
+  toast('📱 RawBT mode ON — Play Store se "RawBT" app install karke usme printer select karein', '#00A878');
+}
+function bbRawBTUrl(data){
+  var bin = ''; for (var i = 0; i < data.length; i++) bin += String.fromCharCode(data[i]);
+  return 'intent:base64,' + btoa(bin) + '#Intent;scheme=rawbt;package=ru.a402d.rawbtprinter;end;';
+}
+function bbRawBTSend(data){ window.location.href = bbRawBTUrl(data); return true; }
+document.addEventListener('DOMContentLoaded', function(){
+  var a = document.getElementById('bt-alt-btns'); if (a && !btConnected) a.innerHTML = bbBtAltButtonsHtml();
+});
+async function bbSerialAutoReconnect(){
+  var mode = null; try { mode = localStorage.getItem('bb-bt-mode'); } catch(e){}
+  if (mode === 'rawbt') { btMode = 'rawbt'; btChar = { rawbt: true }; btConnected = true; btSetUI('connected', 'RawBT app (Classic Bluetooth)', '✅ Print RawBT app se jayega'); return true; }
+  if (mode !== 'serial' || !('serial' in navigator)) return false;
+  try {
+    var ports = await navigator.serial.getPorts();
+    if (!ports.length) return false;
+    await bbSerialOpen(ports[0]);
+    return true;
+  } catch (e) { btSetUI('error', 'Printer band hai?', 'Printer ON karke Classic BT / USB dabayein'); return false; }
+}
+if ('serial' in navigator) {
+  navigator.serial.addEventListener('disconnect', function(ev){
+    if (bbSerial.port && ev.target === bbSerial.port) {
+      bbSerial.port = null; bbSerial.writer = null; btConnected = false; btChar = null;
+      btSetUI('error', 'Disconnected', 'Printer ON karke Classic BT / USB dabayein');
+      toast('Printer disconnected', '#FF6B35');
+    }
+  });
+}
+function bbBtAltButtonsHtml(){
+  return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">'
+    + '<button class="btn btn-sm" style="background:#2563EB;color:#fff" onclick="btConnectSerial()">🔗 Classic BT / USB</button>'
+    + (bbIsAndroid() ? '<button class="btn btn-sm" style="background:#7C3AED;color:#fff" onclick="btUseRawBT()">📱 RawBT app</button>' : '<button class="btn btn-sm btn-outline" style="color:#fff" onclick="showBtSerialHelp()">❓ Kaise jodein</button>')
+    + '</div>';
+}
+function showBtSerialHelp(reason){
+  document.getElementById('modal-body').innerHTML =
+    '<div class="modal-handle"></div>'
+    + '<div class="modal-title">🔗 Classic Bluetooth / USB printer</div>'
+    + (reason ? '<div style="background:#FEF2F2;border-radius:12px;padding:10px;margin-bottom:10px;font-size:0.78rem;color:#B91C1C;word-break:break-word"><b>Wajah:</b> ' + esc(reason) + '</div>' : '')
+    + '<div style="background:#EEF2FF;border-radius:12px;padding:14px;margin-bottom:10px;font-size:0.8rem;line-height:1.75">'
+    + '<b>💻 Laptop / PC (Windows):</b><br>1️⃣ Printer ON karein → Windows <b>Settings → Bluetooth & devices → Add device</b> → printer chunein (PIN maange to <b>0000</b> ya <b>1234</b>).<br>'
+    + '2️⃣ USB cable wala ho to bas USB lagayein.<br>3️⃣ BillBlitz mein <b>🔗 Classic BT / USB</b> dabayein → printer chunein → Connect.<br><br>'
+    + '<b>📱 Android:</b><br>1️⃣ Phone <b>Settings → Bluetooth</b> mein printer <b>Pair</b> karein (PIN 0000 / 1234).<br>'
+    + '2️⃣ <b>🔗 Classic BT / USB</b> dabayein. Agar list na khule ya printer na dikhe → <b>📱 RawBT app</b> chunein aur Play Store se free <b>RawBT</b> app install karke usme printer select karein.<br><br>'
+    + '<b>Chrome ya Edge</b> browser hi use karein. iPhone / iPad par Bluetooth printing browser mein possible nahi hai.'
+    + '</div>'
+    + '<button class="btn btn-primary btn-full" onclick="btConnectSerial()">🔗 Classic BT / USB se jodein</button>'
+    + (bbIsAndroid() ? '<button class="btn btn-full" style="margin-top:8px;background:#7C3AED;color:#fff" onclick="btUseRawBT()">📱 RawBT app use karein</button>' : '')
+    + '<button class="btn btn-outline btn-full" style="margin-top:8px" onclick="closeModal()">Band Karein</button>';
+  openModal();
+}
 
 // Plain-language reason + steps for a failed connect.
 function btFriendlyError(err){
@@ -15764,7 +15875,10 @@ function showBtConnectHelp(reason){
     + '5️⃣ Connect dabakar printer chunein. List mein ek hi naam 2 baar dikhe to <b>doosra</b> wala try karein.'
     + '</div>'
     + '<div style="font-size:0.75rem;color:#6B7A99;margin-bottom:12px">Phir bhi na chale to is screen ka screenshot WhatsApp support par bhejein.</div>'
-    + '<button class="btn btn-primary btn-full" onclick="closeModal();btConnect()">🔄 Dobara Connect</button>'
+    + '<div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:12px;padding:12px;margin-bottom:12px;font-size:0.8rem;line-height:1.6">💡 <b>Printer list mein dikhta hai par judta nahi?</b> Zyadatar ye <b>Classic Bluetooth</b> printer hota hai. Neeche <b>🔗 Classic BT / USB</b> try karein (pehle phone/PC ki Bluetooth settings mein printer Pair kar lein).</div>'
+    + '<button class="btn btn-full" style="background:#2563EB;color:#fff" onclick="btConnectSerial()">🔗 Classic BT / USB se jodein</button>'
+    + (bbIsAndroid() ? '<button class="btn btn-full" style="margin-top:8px;background:#7C3AED;color:#fff" onclick="btUseRawBT()">📱 RawBT app use karein</button>' : '')
+    + '<button class="btn btn-primary btn-full" style="margin-top:8px" onclick="closeModal();btConnect()">🔄 Dobara Connect (BLE)</button>'
     + '<button class="btn btn-outline btn-full" style="margin-top:8px" onclick="closeModal()">Band Karein</button>';
   openModal();
 }
@@ -15899,7 +16013,8 @@ async function btConnect() {
 
     // Last resort — use first available char
     if(!found) throw new Error('Koi writable characteristic nahi mili. Yeh printer ESC/POS support karta hai?');
-    btConnected = true;
+    btConnected = true; btMode = 'ble';
+    try { localStorage.removeItem('bb-bt-mode'); } catch(e){}
     btSetUI('connected', btDevice.name||'Printer Connected','✅ Ready to print!');
     toast('✅ Printer connected!','#00A878');
     try{
@@ -15992,6 +16107,7 @@ async function btAttemptReconnect(triesLeft) {
 // fresh user gesture — so we fall back to showing a one-tap reconnect
 // prompt instead of silently failing and looking broken.
 async function btAutoReconnectOnStartup() {
+  try { if (await bbSerialAutoReconnect()) return; } catch(e){}
   if(!('bluetooth' in navigator)) return;
   var savedId = null, savedName = null;
   try {
@@ -16042,6 +16158,14 @@ function dismissPrinterReconnectPrompt() {
 }
 
 async function btDisconnect() {
+  if (btMode === 'serial' || btMode === 'rawbt') {
+    try { if (bbSerial.writer) bbSerial.writer.releaseLock(); } catch(e){}
+    try { if (bbSerial.port) await bbSerial.port.close(); } catch(e){}
+    bbSerial.port = null; bbSerial.writer = null; btMode = 'ble';
+    btConnected = false; btChar = null;
+    try { localStorage.removeItem('bb-bt-mode'); } catch(e){}
+    btSetUI('','Not connected','Tap Connect to pair'); toast('Printer disconnected'); return;
+  }
   // Detach the auto-reconnect handler FIRST — otherwise deliberately
   // disconnecting would immediately trigger the reconnect logic.
   if(btDevice) { try{ btDevice.removeEventListener('gattserverdisconnected', btDisconnected); }catch(e){} }
@@ -16072,6 +16196,12 @@ async function btSend(data) {
   }
 }
 async function btSendChunks(data, CHUNK) {
+  if (btMode === 'rawbt') return bbRawBTSend(data);
+  if (btMode === 'serial') {
+    if (!bbSerial.writer) throw new Error('Printer connect nahi hai');
+    for (var si = 0; si < data.length; si += 512) await bbSerial.writer.write(data.slice(si, si + 512));
+    return true;
+  }
   {
     for(var i=0; i<data.length; i+=CHUNK) {
       var chunk = data.slice(i, i+CHUNK);
@@ -16115,6 +16245,7 @@ function btSetUI(status, name, sub) {
     }
     if(prints) prints.style.display = status==='connected'?'grid':'none';
   });
+  ['bt-alt-btns','bt2-alt-btns'].forEach(function(id){ var a = document.getElementById(id); if (a) a.innerHTML = status==='connected' ? '' : bbBtAltButtonsHtml(); });
 }
 
 // Printer connect UI available to ALL roles (staff included) — Bluetooth
@@ -16123,7 +16254,7 @@ function btSetUI(status, name, sub) {
 function showPrinterModal() {
   if (!checkFeatureAccess('bt_printer')) return;
   var connected = (typeof btConnected !== 'undefined' && btConnected);
-  var devName = (btDevice && btDevice.name) ? btDevice.name : 'Connected';
+  var devName = btMode === 'serial' ? (bbSerial.name || 'Printer') : btMode === 'rawbt' ? 'RawBT app (Classic Bluetooth)' : ((btDevice && btDevice.name) ? btDevice.name : 'Connected');
   var savedPaper = String(btPaper || 58);
   document.getElementById('modal-body').innerHTML =
     '<div class="modal-handle"></div>'
@@ -16139,6 +16270,7 @@ function showPrinterModal() {
     + '</div>'
     + '<button class="bt-conn-btn ' + (connected?'disconnect':'connect') + '" id="bt2-btn" onclick="' + (connected?'btDisconnect()':'btConnect()') + '">' + (connected?'⏏ Disconnect':'🔵 Connect') + '</button>'
     + '</div>'
+    + '<div id="bt2-alt-btns">' + (connected ? '' : bbBtAltButtonsHtml()) + '</div>'
     + '<div class="bt-paper-row">'
     + '<span style="font-size:0.8rem;font-weight:700;color:rgba(255,255,255,0.5)">📄 Paper:</span>'
     + '<select class="bt-paper-sel" id="bt2-paper" onchange="btSetPaper(this.value)">'
