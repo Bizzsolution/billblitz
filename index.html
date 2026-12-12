@@ -196,7 +196,9 @@ tr:nth-child(even) td{background:#FFFFFF;}
 .mt-opt .menu-item-btn .mi-icon{font-size:1.7rem}
 .mt-opt .mt-lbl{font-size:0.74rem;font-weight:800;color:#0F1923;margin-top:6px}
 .mi-qty-badge{position:absolute;top:6px;right:6px;background:#FF6B35;color:#fff;font-size:0.72rem;font-weight:800;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;display:none;}
-.menu-cat-tabs{display:flex;gap:6px;overflow-x:auto;padding:0 0 8px;margin-bottom:14px;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+.menu-cat-tabs{display:flex;gap:6px;overflow-x:auto;padding:6px 0 8px;margin-bottom:14px;scrollbar-width:none;-webkit-overflow-scrolling:touch;position:sticky;top:var(--bb-hdr-h,0px);z-index:20;background:inherit;}
+#pos-cat-tabs{background:var(--bb-page-bg,#EEF2FB);}
+@media (min-width:900px){ #pos-cat-tabs{flex-wrap:wrap;overflow-x:visible;row-gap:6px} }
 .menu-cat-tabs::-webkit-scrollbar{display:none;}
 .cat-tab{border:2px solid #E8EEFF;background:#fff;border-radius:22px;padding:8px 16px;font-size:0.82rem;font-weight:700;cursor:pointer;white-space:nowrap;color:#4B5EAA;transition:all 0.15s;flex-shrink:0;}
 .cat-tab.active{background:linear-gradient(135deg,#2563EB,#4A90E2);color:#fff;border-color:#2563EB;box-shadow:0 4px 12px rgba(37,99,235,0.3);}
@@ -206,6 +208,9 @@ tr:nth-child(even) td{background:#FFFFFF;}
 .order-item:last-child{border-bottom:none;}
 .oi-name{flex:1;font-size:0.92rem;font-weight:700;color:#0F1923;}
 .oi-qty{display:flex;align-items:center;gap:6px;}
+.oi-qty-inp{width:46px;text-align:center;font-weight:800;font-size:0.9rem;border:1.5px solid #E2E8F5;border-radius:8px;padding:4px 2px;font-family:inherit;background:#fff;color:inherit;-moz-appearance:textfield}
+.oi-qty-inp::-webkit-outer-spin-button,.oi-qty-inp::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.oi-qty-inp:focus{outline:none;border-color:#FF6B35;box-shadow:0 0 0 2px rgba(255,107,53,.2)}
 .qty-btn{width:34px;height:34px;border-radius:50%;border:2px solid #E8EEFF;background:#F7F9FF;color:#2563EB;font-size:1.2rem;font-weight:800;cursor:pointer;display:flex;align-items:center;justify-content:center;line-height:1;transition:all 0.15s;}
 .qty-btn:active{background:#2563EB;color:#fff;border-color:#2563EB;}
 .oi-price{font-size:0.92rem;font-weight:800;color:#FF6B35;min-width:64px;text-align:right;}
@@ -1187,7 +1192,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.12-4</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.13-3</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -1940,6 +1945,32 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       </div>
     </div>
 
+
+    <!-- Payment QR on bill -->
+    <div class="card" style="margin-bottom:10px" data-notr>
+      <div class="card-header"><div class="card-title">💳 Bill par Payment QR</div></div>
+      <div class="card-body">
+        <label style="display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;margin-bottom:10px">
+          <span style="font-size:0.85rem;font-weight:700">Bill par UPI QR print karein (customer scan karke pay kare)</span>
+          <input type="checkbox" id="bq-on" style="width:22px;height:22px;flex-shrink:0">
+        </label>
+        <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:0.8rem;font-weight:700;margin-bottom:10px">
+          <label><input type="radio" name="bq-mode" id="bq-mode-upi" onchange="bbBillQrModeUI();bbBillQrPreview()"> UPI ID se (amount apne aap) ⭐</label>
+          <label><input type="radio" name="bq-mode" id="bq-mode-img" onchange="bbBillQrModeUI();bbBillQrPreview()"> Apna QR image upload</label>
+        </div>
+        <div id="bq-upi-box">
+          <div class="form-group"><label class="form-label">UPI ID</label><input class="form-inp" id="bq-upi" placeholder="e.g. shopname@okaxis" oninput="clearTimeout(window._bqT);window._bqT=setTimeout(bbBillQrPreview,500)"></div>
+          <div class="form-group"><label class="form-label">Naam (UPI app mein dikhega)</label><input class="form-inp" id="bq-name" placeholder="Restaurant ka naam" oninput="clearTimeout(window._bqT);window._bqT=setTimeout(bbBillQrPreview,500)"></div>
+        </div>
+        <div id="bq-img-box" style="display:none">
+          <div class="form-group"><label class="form-label">PhonePe / Paytm / GPay / Bank ka QR (photo ya screenshot)</label><input class="form-inp" type="file" accept="image/*" onchange="bbBillQrPickImg(this)"></div>
+          <div style="font-size:0.72rem;color:#9CA3AF;margin:-4px 0 8px">Is mode mein customer ko amount khud daalna hoga.</div>
+        </div>
+        <div id="bq-preview" style="text-align:center;margin:6px 0 10px"></div>
+        <button class="btn btn-primary btn-full" onclick="bbSaveBillQr()">Save</button>
+        <div style="font-size:0.72rem;color:#9CA3AF;margin-top:8px;line-height:1.5">QR sirf un bills par chhapega jinka payment abhi baaki hai. Payment ho chuke bill dobara print karne par QR nahi aayega.</div>
+      </div>
+    </div>
 
     <!-- Menu Theme -->
     <div class="card" style="margin-bottom:10px" data-notr>
@@ -2823,7 +2854,8 @@ function syncCurrentOrderIntoTableOrders() {
       items: [...order.items], customerId: order.customerId, tableId: order.tableId,
       tableName: order.tableName, locationType: order.locationType || 'table',
       kotSent: Object.assign({}, order.kotSent), kotRound: order.kotRound || 0,
-      kotHistory: (order.kotHistory || []).slice(), taxManuallySet: order.taxManuallySet || false
+      kotHistory: (order.kotHistory || []).slice(), taxManuallySet: order.taxManuallySet || false,
+      editOf: order.editOf || ''
     };
   }
 }
@@ -2951,6 +2983,7 @@ function bbLoadCartIntoOrder(cart){
   order.kotHistory = (cart.kotHistory || []).slice();
   if (cart.customerId !== undefined) order.customerId = cart.customerId || '';
   if (cart.taxManuallySet !== undefined) order.taxManuallySet = cart.taxManuallySet || false;
+  if (cart.editOf !== undefined) order.editOf = cart.editOf || '';
   if (bbCartCoreSig(cart) !== before && currentPage === 'billing') { renderOrderItems(); }
 }
 function bbReplaceTableOrders(next){
@@ -3021,6 +3054,11 @@ function bbCartSig(items){
 }
 function bbCartAlreadyBilled(tid, cart){
   if (!tid || !cart || !(cart.items || []).length) return null;
+  // A cart re-opened with ✏️ Edit Items carries the same items as its bill
+  // on purpose — it is NOT a stale leftover, never drop it.
+  if (cart.editOf) return null;
+  var _t = (db.tables || []).find(function(x){ return x.id === tid; });
+  if (_t && _t.status === 'occupied' && typeof bbPendingBillOfTable === 'function' && bbPendingBillOfTable(tid)) return null;
   var sig = bbCartSig(cart.items), since = Date.now() - 30 * 60000;
   return (db.orders || []).find(function(o){
     return o && o.tableId === tid && new Date(o.date).getTime() >= since && bbCartSig(o.items) === sig;
@@ -5140,6 +5178,7 @@ function printBill(orderId){
     + '<tr style="font-weight:700;font-size:14px"><td>TOTAL</td><td style="text-align:right">Rs.'+(Number(o.total)||0).toFixed(2)+'</td></tr>'
     + '</table>'
     + '<hr>'
+    + (o.payment === 'pending' ? bbBillQrHtml(o) : '')
     + '<div class="pc">'+rm+'</div>'
     + '<div class="pc">Powered by BillBlitz</div>'
     + '</div>'
@@ -5160,6 +5199,135 @@ function printBill(orderId){
   overlay.style.display = 'block';
   bbDirectPrintKick();
 }
+
+// ── PAYMENT QR ON THE BILL (Settings → 💳 Bill par Payment QR) ──
+// Mode 'upi': a UPI QR made from the owner's UPI ID with the bill amount
+// already filled in. Mode 'image': the owner's own QR picture (PhonePe /
+// Paytm / bank QR) printed as it is (customer types the amount).
+function bbBillQrCfg(){ return (db.settings && db.settings.billQr) || {}; }
+function bbBillQrOn(){
+  var c = bbBillQrCfg();
+  return !!c.on && ((c.mode === 'image' && c.img) || (c.mode !== 'image' && c.upi));
+}
+function bbUpiUrl(amount, note){
+  var c = bbBillQrCfg(), info = (db.settings && db.settings.restInfo) || {};
+  return 'upi://pay?pa=' + encodeURIComponent(String(c.upi || '').trim()).replace(/%40/g, '@')
+    + '&pn=' + encodeURIComponent(c.name || info.name || 'Restaurant')
+    + (amount > 0 ? '&am=' + Number(amount).toFixed(2) : '')
+    + '&cu=INR' + (note ? '&tn=' + encodeURIComponent(note) : '');
+}
+// Synchronous once the QR library is loaded (it is pre-loaded when this
+// feature is ON); returns null if not ready yet.
+function bbQrDataUrl(text, size){
+  if (!window.QRCode) return null;
+  var d = document.createElement('div'); d.style.cssText = 'position:fixed;left:-9999px;top:0';
+  document.body.appendChild(d);
+  try {
+    new QRCode(d, { text: text, width: size, height: size, colorDark: '#000000', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M });
+    var cv = d.querySelector('canvas');
+    return cv ? cv.toDataURL('image/png') : null;
+  } catch (e) { return null; } finally { d.remove(); }
+}
+function bbBillQrImage(o){
+  var c = bbBillQrCfg();
+  if (c.mode === 'image') return c.img || null;
+  return bbQrDataUrl(bbUpiUrl(Number(o.total) || 0, 'Bill ' + displayBillNo(o)), 300);
+}
+function bbBillQrHtml(o){
+  if (!bbBillQrOn()) return '';
+  var c = bbBillQrCfg(), src = bbBillQrImage(o);
+  if (!src) { ensureQRCodeLib(function(){}); return ''; }
+  return '<div style="text-align:center;margin:6px 0 4px">'
+    + '<div style="font-weight:700">Scan &amp; Pay' + (c.mode === 'image' ? '' : ' Rs.' + (Number(o.total)||0).toFixed(2)) + '</div>'
+    + '<img src="' + src + '" style="width:36mm;height:36mm;display:block;margin:4px auto;image-rendering:pixelated" alt="UPI QR">'
+    + (c.mode !== 'image' && c.upi ? '<div style="font-size:11px">UPI: ' + esc(c.upi) + '</div>' : '')
+    + '</div><hr>';
+}
+// ESC/POS raster (GS v 0) of an image — works on almost every thermal printer.
+function bbLoadImg(src){ return new Promise(function(res, rej){ var im = new Image(); im.onload = function(){ res(im); }; im.onerror = rej; im.src = src; }); }
+async function bbEscPosImage(src, dots){
+  var im = await bbLoadImg(src);
+  var w = Math.ceil(dots / 8) * 8, h = Math.round(im.height * w / im.width);
+  var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, w, h); cx.imageSmoothingEnabled = false; cx.drawImage(im, 0, 0, w, h);
+  var px = cx.getImageData(0, 0, w, h).data, bw = w / 8;
+  var out = new Uint8Array(8 + bw * h);
+  out.set([0x1D, 0x76, 0x30, 0x00, bw & 255, (bw >> 8) & 255, h & 255, (h >> 8) & 255], 0);
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+    var i = (y * w + x) * 4, lum = px[i] * 0.3 + px[i+1] * 0.59 + px[i+2] * 0.11;
+    if (lum < 128) out[8 + y * bw + (x >> 3)] |= (0x80 >> (x & 7));
+  }
+  return out;
+}
+async function bbBillQrEscPos(o){
+  if (!bbBillQrOn()) return null;
+  var src = bbBillQrImage(o);
+  if (!src) { await new Promise(function(r){ ensureQRCodeLib(r); }); src = bbBillQrImage(o); }
+  if (!src) return null;
+  try { return await bbEscPosImage(src, btPaper === 80 ? 288 : 240); } catch (e) { return null; }
+}
+// Settings UI
+function bbRenderBillQrSettings(){
+  var c = bbBillQrCfg(), info = (db.settings && db.settings.restInfo) || {};
+  var on = document.getElementById('bq-on'); if (!on) return;
+  on.checked = !!c.on;
+  document.getElementById('bq-mode-upi').checked = c.mode !== 'image';
+  document.getElementById('bq-mode-img').checked = c.mode === 'image';
+  document.getElementById('bq-upi').value = c.upi || info.upi || '';
+  document.getElementById('bq-name').value = c.name || info.name || '';
+  bbBillQrModeUI();
+  bbBillQrPreview();
+}
+function bbBillQrModeUI(){
+  var img = document.getElementById('bq-mode-img').checked;
+  document.getElementById('bq-upi-box').style.display = img ? 'none' : '';
+  document.getElementById('bq-img-box').style.display = img ? '' : 'none';
+}
+function bbBillQrPreview(){
+  var box = document.getElementById('bq-preview'); if (!box) return;
+  var img = document.getElementById('bq-mode-img').checked;
+  if (img) {
+    var c = bbBillQrCfg(), src = window._bqPendingImg || c.img;
+    box.innerHTML = src ? '<img src="' + src + '" style="width:130px;height:130px;object-fit:contain;border:1px solid #E2E8F5;border-radius:8px"><div style="font-size:0.7rem;color:#6B7A99">Bill par aisa chhapega</div>' : '<div style="font-size:0.75rem;color:#9CA3AF">Abhi koi QR image nahi</div>';
+    return;
+  }
+  var upi = document.getElementById('bq-upi').value.trim();
+  if (!upi) { box.innerHTML = '<div style="font-size:0.75rem;color:#9CA3AF">UPI ID daalein — preview yahan dikhega</div>'; return; }
+  ensureQRCodeLib(function(){
+    var save = db.settings.billQr; db.settings.billQr = { upi: upi, name: document.getElementById('bq-name').value.trim() };
+    var src = bbQrDataUrl(bbUpiUrl(100, 'Test'), 200); db.settings.billQr = save;
+    box.innerHTML = src ? '<img src="' + src + '" style="width:130px;height:130px;border:1px solid #E2E8F5;border-radius:8px"><div style="font-size:0.7rem;color:#6B7A99">Sample: ₹100 ka QR — apne phone se scan karke check karein (pay mat karein)</div>' : '';
+  });
+}
+function bbBillQrPickImg(inp){
+  var f = inp.files && inp.files[0]; if (!f) return;
+  if (!/^image\//.test(f.type)) { toast('Sirf image (PNG / JPG) chunein', '#FF6B35'); return; }
+  var rd = new FileReader();
+  rd.onload = function(){
+    bbLoadImg(rd.result).then(function(im){
+      var max = 400, sc = Math.min(1, max / Math.max(im.width, im.height));
+      var cv = document.createElement('canvas'); cv.width = Math.round(im.width * sc); cv.height = Math.round(im.height * sc);
+      var cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(im, 0, 0, cv.width, cv.height);
+      window._bqPendingImg = cv.toDataURL('image/png');
+      bbBillQrPreview();
+    }).catch(function(){ toast('Image khul nahi payi', '#FF6B35'); });
+  };
+  rd.readAsDataURL(f);
+}
+function bbSaveBillQr(){
+  if (!db.settings) db.settings = {};
+  var img = document.getElementById('bq-mode-img').checked, old = bbBillQrCfg();
+  var cfg = { on: document.getElementById('bq-on').checked, mode: img ? 'image' : 'upi',
+    upi: document.getElementById('bq-upi').value.trim(), name: document.getElementById('bq-name').value.trim(),
+    img: window._bqPendingImg || old.img || '' };
+  if (cfg.on && !img && !/^[\w.\-]{2,}@[a-zA-Z][\w.\-]*$/.test(cfg.upi)) { toast('UPI ID sahi daalein (jaise shop@okaxis)', '#FF6B35'); return; }
+  if (cfg.on && img && !cfg.img) { toast('Pehle QR image chunein', '#FF6B35'); return; }
+  db.settings.billQr = cfg; window._bqPendingImg = null;
+  save();
+  if (cfg.on && cfg.mode === 'upi') ensureQRCodeLib(function(){});
+  toast(cfg.on ? '✅ Bill par Payment QR ON' : 'Bill par Payment QR OFF', cfg.on ? '#00A878' : '#6B7A99');
+}
+document.addEventListener('DOMContentLoaded', function(){ setTimeout(function(){ try { if (bbBillQrOn() && bbBillQrCfg().mode !== 'image') ensureQRCodeLib(function(){}); } catch(e){} }, 2500); });
 
 function closePrintOverlay(){
   var overlay = document.getElementById('print-overlay');
@@ -5241,6 +5409,8 @@ function generateBillPDFBlob(o) {
   var gstLineCount = o.tax ? (o.gstType === 'igst' ? 1 : 2) : 0;
   var summaryHeight = 9 + (gstLineCount * 4) + (o.discount ? 4 : 0) + 11;
   var footerHeight = 16;
+  var _pdfQr = (o.payment === 'pending' && bbBillQrOn()) ? bbBillQrImage(o) : null;
+  if (_pdfQr) footerHeight += 44;
   var totalHeight = headerHeight + itemsHeight + summaryHeight + footerHeight;
 
   var doc = new jsPDF({ unit: 'mm', format: [80, totalHeight] });
@@ -5301,6 +5471,15 @@ function generateBillPDFBlob(o) {
   doc.text('TOTAL', 4, y); doc.text(fmtPDF(o.total), 76, y, { align: 'right' }); y += 6;
   doc.setFontSize(7); doc.setFont(undefined, 'normal');
 
+  if (_pdfQr) {
+    var _qc2 = bbBillQrCfg();
+    doc.setFontSize(8); doc.setFont(undefined, 'bold');
+    doc.text('Scan & Pay' + (_qc2.mode === 'image' ? '' : ' ' + fmtPDF(o.total)), 40, y, { align: 'center' }); y += 2;
+    doc.setFont(undefined, 'normal');
+    try { doc.addImage(_pdfQr, 'PNG', 22, y, 36, 36); } catch (e) {}
+    y += 38;
+    if (_qc2.mode !== 'image' && _qc2.upi) { doc.setFontSize(7); doc.text('UPI: ' + _qc2.upi, 40, y, { align: 'center' }); y += 4; }
+  }
   doc.setFontSize(7);
   doc.text(info.msg || 'Thank you for dining with us!', 40, y, { align: 'center' }); y += 4;
   doc.text('Powered by BillBlitz', 40, y, { align: 'center' });
@@ -5756,6 +5935,7 @@ function renderSettingsPage(){
   var pmSel = document.getElementById('printer-mode-sel');
   if(pmSel) pmSel.value = db.settings?.printerMode || 'both';
   bbRenderMenuThemePicker();
+  bbRenderBillQrSettings();
   var dpChk = document.getElementById('set-direct-print');
   if(dpChk) dpChk.checked = bbDirectPrintOn();
   var op = document.getElementById('set-owner-phone');
@@ -7087,7 +7267,7 @@ function switchToTable(tableId, tableName) {
   // overwrite/discard that fresh merge (this caused add-on QR orders to
   // vanish when accepted while that table's billing screen was open).
   if(order.tableId && order.tableId !== tableId) {
-    tableOrders[order.tableId] = { items:[...order.items], customerId:order.customerId, tableId:order.tableId, tableName:order.tableName, locationType:order.locationType||'table', kotSent:Object.assign({},order.kotSent), kotRound:order.kotRound||0, kotHistory:(order.kotHistory||[]).slice(), taxManuallySet:order.taxManuallySet||false };
+    tableOrders[order.tableId] = { items:[...order.items], customerId:order.customerId, tableId:order.tableId, tableName:order.tableName, locationType:order.locationType||'table', kotSent:Object.assign({},order.kotSent), kotRound:order.kotRound||0, kotHistory:(order.kotHistory||[]).slice(), taxManuallySet:order.taxManuallySet||false, editOf:order.editOf||'' };
   }
   // Load the new table's order
   if(tableId) {
@@ -7101,6 +7281,7 @@ function switchToTable(tableId, tableName) {
     order.kotRound = saved.kotRound || 0;
     order.kotHistory = (saved.kotHistory||[]).slice();
     order.taxManuallySet = saved.taxManuallySet || false;
+    order.editOf = saved.editOf || '';
   } else {
     order.items = [];
     order.customerId = '';
@@ -7111,6 +7292,7 @@ function switchToTable(tableId, tableName) {
     order.kotRound = 0;
     order.kotHistory = [];
     order.taxManuallySet = false;
+    order.editOf = '';
   }
 }
 let posCat = 'All';
@@ -7216,16 +7398,44 @@ function updateCustStamps(){
 }
 
 // Fixed categories + any custom ones used in the menu (Burger, Pizza… set by admin).
+// Keep the category bar just under the sticky top header while scrolling
+// the menu, so categories (Food, Beverage…) never scroll out of reach.
+function bbSetHdrH(){
+  var h = 0;
+  document.querySelectorAll('.header,.desk-header,.dh').forEach(function(el){
+    var cs = getComputedStyle(el); if (cs.display === 'none' || cs.position !== 'sticky' && cs.position !== 'fixed') return;
+    var r = el.getBoundingClientRect(); if (r.top <= 1 && r.height > h) h = r.height;
+  });
+  document.documentElement.style.setProperty('--bb-hdr-h', Math.round(h) + 'px');
+}
+window.addEventListener('resize', bbSetHdrH);
+document.addEventListener('DOMContentLoaded', function(){ setTimeout(bbSetHdrH, 300); });
+function bbCatKey(c){ return String(c || '').trim().toLowerCase(); }
 function menuCategories(){
   var set = CATS.filter(function(c){ return c !== 'All'; });
-  (db.menu || []).forEach(function(m){ var c = String(m.category || '').trim(); if (c && set.indexOf(c) < 0) set.push(c); });
+  var keys = set.map(bbCatKey);
+  (db.menu || []).forEach(function(m){ var c = String(m.category || '').trim(); if (c && keys.indexOf(bbCatKey(c)) < 0) { set.push(c); keys.push(bbCatKey(c)); } });
   return set;
 }
 function renderPOSCatTabs(){
   var el = document.getElementById('pos-cat-tabs'); if (!el) return;
+  bbSetHdrH();
   var list = ['All'].concat(menuCategories());
   if (list.indexOf(posCat) < 0) posCat = 'All';
+  var _sl = el.scrollLeft;
   el.innerHTML = list.map(function(x){ return '<button class="cat-tab ' + (posCat === x ? 'active' : '') + '" data-cat="' + esc(x) + '" onclick="setPOSCat(this.dataset.cat)">' + esc(x) + '</button>'; }).join('');
+  bbKeepTabVisible(el, _sl);
+}
+// Re-drawing a scrollable tab strip used to jump it back to the start, so a
+// selected tab far on the right (many categories / sections) went out of
+// view. Keep the old scroll and make sure the active tab is visible.
+function bbKeepTabVisible(el, oldLeft){
+  if (!el) return;
+  el.scrollLeft = oldLeft || 0;
+  var a = el.querySelector('.active'); if (!a) return;
+  var l = a.offsetLeft - el.offsetLeft, r = l + a.offsetWidth;
+  if (l < el.scrollLeft) el.scrollLeft = Math.max(0, l - 12);
+  else if (r > el.scrollLeft + el.clientWidth) el.scrollLeft = r - el.clientWidth + 12;
 }
 function setPOSCat(c){ posCat=c; renderPOSCatTabs(); renderPOSMenu(); }
 
@@ -7324,7 +7534,7 @@ function renderPOSMenu(){
   if (clearBtn) clearBtn.style.display = searchQ ? '' : 'none';
   // While searching, ignore the category filter so results come from the
   // WHOLE menu — otherwise a match sitting in another category looks missing.
-  var base = searchQ.trim() ? db.menu : (posCat==='All' ? db.menu : db.menu.filter(m=>m.category===posCat));
+  var base = searchQ.trim() ? db.menu : (posCat==='All' ? db.menu : db.menu.filter(m=>bbCatKey(m.category)===bbCatKey(posCat)));
   const items = searchMenuItems(base, searchQ);
   var _grid = document.getElementById('pos-menu-grid');
   var _mt = bbMenuTheme(); if (_mt === 'classic') _grid.removeAttribute('data-mt'); else _grid.setAttribute('data-mt', _mt);
@@ -7380,6 +7590,18 @@ function changeQty(menuId,delta){
   renderOrderItems();
 }
 
+// Type the quantity directly (e.g. 80) instead of tapping + 80 times.
+function bbSetQty(menuId, val){
+  var idx = order.items.findIndex(function(i){ return i.menuId === menuId; });
+  if (idx === -1) return;
+  if (String(val).trim() === '') { renderOrderItems(); return; }  // cleared box = no change
+  var n = Math.floor(Number(val));
+  if (!isFinite(n) || n < 0) { renderOrderItems(); return; }
+  if (n > 9999) { toast('Qty bahut zyada hai (max 9999)', '#FF6B35'); renderOrderItems(); return; }
+  var cur = order.items[idx].qty;
+  if (n === cur) { renderOrderItems(); return; }
+  changeQty(menuId, n - cur);
+}
 function clearOrder(){ order.items=[]; order.taxManuallySet=false; renderOrderItems(); applyAutoGST(); }
 
 function renderOrderItems(){
@@ -7399,7 +7621,7 @@ function renderOrderItems(){
       <div class="oi-name">${esc(i.name)}${isNew && order.kotRound>0 ? ' <span style="background:#DCFCE7;color:#16A34A;font-size:0.6rem;font-weight:700;padding:1px 6px;border-radius:10px;margin-left:4px">NEW</span>' : ''}</div>
       <div class="oi-qty">
         <button class="qty-btn" onclick="changeQty('${i.menuId}',-1)">−</button>
-        <span style="font-weight:700;min-width:16px;text-align:center">${i.qty}</span>
+        <input type="number" inputmode="numeric" min="0" step="1" class="oi-qty-inp" value="${i.qty}" data-mid="${esc(i.menuId)}" onfocus="this.select()" onchange="bbSetQty(this.dataset.mid,this.value)" onkeydown="if(event.key==='Enter'){this.blur();}" aria-label="Quantity">
         <button class="qty-btn" onclick="changeQty('${i.menuId}',1)">+</button>
       </div>
       <div class="oi-price">${fmt(i.price*i.qty)}</div>
@@ -12305,7 +12527,9 @@ function renderTables() {
   const sections = ['All',...new Set(db.tables.map(t=>t.section||'Main'))];
   const tabsEl = document.getElementById('table-section-tabs');
   const _sp = (db.settings && db.settings.sectionPrinters) || {};
+  const _tsl = tabsEl ? tabsEl.scrollLeft : 0;
   if(tabsEl) tabsEl.innerHTML = sections.map(s=>'<button class="tst '+(activeTableSection===s?'active':'')+'" data-sec="'+esc(s)+'" onclick="activeTableSection=this.dataset.sec;renderTables()">'+esc(s)+(_sp[s]==='bt'?' 📡':_sp[s]==='normal'?' 🖨️':'')+'</button>').join('');
+  if(tabsEl) bbKeepTabVisible(tabsEl, _tsl);
   const _spEl = document.getElementById('table-section-printer');
   if(_spEl){
     if(activeTableSection!=='All' && currentRole==='owner'){
@@ -12329,7 +12553,7 @@ function renderTables() {
       '<div class="table-card-cap">👥 '+t.capacity+' seats</div>'+
       '<div class="table-card-status">'+statusLabel+'</div>'+
       (o&&t.status==='bill'?'<div style="font-size:0.68rem;color:#6B7A99;margin-top:3px">₹'+o.total.toFixed(2)+'</div>':'')+
-      (t.status==='occupied'?(function(){ var li=(order.tableId===t.id)?order.items:((tableOrders[t.id]&&tableOrders[t.id].items)||[]); var amt=li.reduce(function(a,i){return a+(Number(i.price)||0)*(Number(i.qty)||0);},0); var n=li.reduce(function(a,i){return a+(Number(i.qty)||0);},0); return amt>0?'<div style="font-size:0.78rem;font-weight:800;color:#B45309;margin-top:3px">₹'+amt.toFixed(2)+'</div><div style="font-size:0.6rem;color:#92400E">'+n+' item'+(n>1?'s':'')+' · running</div>':''; })():'')+
+      (t.status==='occupied'?(function(){ var r=bbRunningTotal(t); return r.sub>0?'<div style="font-size:0.78rem;font-weight:800;color:#B45309;margin-top:3px">₹'+r.total.toFixed(2)+'</div><div style="font-size:0.6rem;color:#92400E">'+r.n+' item'+(r.n>1?'s':'')+' · running'+(r.taxPct?' · incl. GST':'')+'</div>':''; })():'')+
       tableKotTimerHtml(t)+
       '</div>';
   }).join('');
@@ -12338,6 +12562,23 @@ function renderTables() {
 // ── KOT TIMER on table cards ─────────────────────────────────
 // Shows how long ago the table's FIRST KOT went to the kitchen (and the
 // round count). Disappears when the bill is generated / table cleared.
+// Running amount of an open table, worked out exactly like the Billing
+// screen total (items − discount + GST), so the table card, the table
+// popup and the bill screen always show the SAME number.
+function bbRunningTotal(t){
+  var live = order.tableId === t.id;
+  var li = live ? order.items : ((tableOrders[t.id] && tableOrders[t.id].items) || []);
+  var sub = li.reduce(function(a,i){ return a + (Number(i.price)||0) * (Number(i.qty)||0); }, 0);
+  var n = li.reduce(function(a,i){ return a + (Number(i.qty)||0); }, 0);
+  var taxPct = computeApplicableGST(), discPct = 0;
+  if (live) {
+    var tx = document.getElementById('bill-tax-pct'), dc = document.getElementById('bill-discount');
+    if (tx && tx.value !== '') taxPct = parseFloat(tx.value) || 0;
+    if (dc) discPct = parseFloat(dc.value) || 0;
+  }
+  var taxable = Math.max(0, sub - sub * discPct / 100);
+  return { sub: sub, n: n, total: taxable + taxable * taxPct / 100, taxPct: taxPct };
+}
 function tableKotStartAt(t){
   var to = (typeof tableOrders !== 'undefined' && tableOrders) ? tableOrders[t.id] : null;
   var h = to && to.kotHistory;
@@ -12449,7 +12690,7 @@ function bbEditBillItems(tid){
     (o.items || []).forEach(function(i){ sent[i.menuId] = (sent[i.menuId] || 0) + (Number(i.qty) || 0); });
     tableOrders[tid] = { items: JSON.parse(JSON.stringify(o.items || [])), customerId: o.customerId || '', tableId: tid, tableName: t.name,
       locationType: 'table', kotSent: sent, kotRound: o.kotRounds || 1,
-      kotHistory: o.kotStartAt ? [{ round: 1, at: o.kotStartAt, items: [] }] : [], taxManuallySet: true };
+      kotHistory: o.kotStartAt ? [{ round: 1, at: o.kotStartAt, items: [] }] : [], taxManuallySet: true, editOf: o.id };
   }
   t.status = 'occupied';
   save(); if (typeof scheduleLiveOrderSync === 'function') scheduleLiveOrderSync();
@@ -12498,7 +12739,7 @@ function tableAction(tableId) {
     // may not have been written back yet (that only happens on the next
     // switchToTable call) — read the live items directly in that case.
     var liveItems = (order.tableId === t.id) ? order.items : ((tableOrders[t.id] && tableOrders[t.id].items) || []);
-    var displayTotal = o ? o.total : liveItems.reduce(function(s,i){return s+i.price*i.qty;},0);
+    var displayTotal = (o && t.status==='bill') ? o.total : bbRunningTotal(t).total;
     // Only useful while the order is still open — once a bill is generated
     // (status 'bill'), the customer can't add more items via QR anyway.
     var qrBtn2 = (hasFeature('qr_menu') && t.status==='occupied')
@@ -16053,6 +16294,7 @@ function btBuild(sections) {
     if(s.left)   arrays.push(new Uint8Array(CMD.left));
     if(s.bold)   arrays.push(new Uint8Array(CMD.bold));
     if(s.dbl)    arrays.push(new Uint8Array(CMD.dblH));
+    if(s.raw)    { arrays.push(s.raw); arrays.push(btEncode('\n')); }
     if(s.text)   arrays.push(btEncode(s.text + '\n'));
     if(s.line)   arrays.push(btEncode(btDash() + '\n'));
     if(s.dblLine)arrays.push(btEncode(btEqual() + '\n'));
@@ -16457,6 +16699,16 @@ async function btPrintBill(orderId) {
   if(o.tax) getGSTBreakdown(o).forEach(function(g){ sections.push({left:true, text:btPadRow(g.name+' ('+g.pct.toFixed(1).replace(/\.0$/,'')+'%)','Rs.'+g.amt.toFixed(2))}); });
   sections.push({left:true, text:btPadRow('TOTAL','Rs.'+o.total.toFixed(2)), bold:true, dbl:true});
   sections.push({left:true, line:true});
+  if (o.payment === 'pending') {
+    var _qr = await bbBillQrEscPos(o);
+    if (_qr) {
+      var _qc = bbBillQrCfg();
+      sections.push({center:true, text:'Scan & Pay' + (_qc.mode === 'image' ? '' : ' Rs.' + o.total.toFixed(2)), bold:true});
+      sections.push({center:true, raw:_qr});
+      if (_qc.mode !== 'image' && _qc.upi) sections.push({center:true, text:'UPI: ' + _qc.upi});
+      sections.push({left:true, line:true});
+    }
+  }
   sections.push({center:true, text:info.msg||'Thank you! Visit again :)'});
   sections.push({center:true, text:'Powered by BillBlitz'});
   var ok = await btSend(btBuild(sections));
