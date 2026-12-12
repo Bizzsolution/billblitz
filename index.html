@@ -1187,7 +1187,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.12-1</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.12-2</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -1441,6 +1441,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
     </div>
     <div class="table-stats" id="table-stats"></div>
     <div class="table-section-tabs" id="table-section-tabs"></div>
+    <div id="table-section-printer" style="display:none;align-items:center;gap:8px;flex-wrap:wrap;background:#F1F5F9;border-radius:10px;padding:8px 10px;margin:6px 0 10px"></div>
     <div class="tables-grid" id="tables-grid"></div>
     <button class="btn btn-outline btn-full" data-feat="table_manage" onclick="showAddTableModal()" style="margin-top:4px">➕ Add New Table</button>
   </div>
@@ -5577,15 +5578,40 @@ function saveWeekOff() {
   renderAttendanceSheet();
 }
 
-function getPrinterMode() {
+function getPrinterMode(tid) {
+  // Section-wise printer (Tables → section → 🖨️): e.g. "Other Outlet"
+  // tables print on their own Bluetooth printer while the main restaurant
+  // prints on the PC printer. No setting for the section = Settings mode.
+  var r = bbSectionPrinter(tid === undefined ? (typeof order !== 'undefined' && order ? order.tableId : null) : tid);
+  if (r) return r;
   return (db.settings && db.settings.printerMode) || 'both';
+}
+function bbTableSection(tid){
+  var t = tid ? (db.tables || []).find(function(x){ return x.id === tid; }) : null;
+  return t ? (t.section || 'Main') : null;
+}
+function bbSectionPrinter(tid){
+  var sec = bbTableSection(tid); if (!sec) return null;
+  var m = (db.settings && db.settings.sectionPrinters) || {};
+  return (m[sec] === 'bt' || m[sec] === 'normal') ? m[sec] : null;
+}
+function bbOrderTid(orderId){
+  var o = (db.orders || []).find(function(x){ return x.id === orderId; });
+  return o ? (o.tableId || null) : null;
+}
+function bbSetSectionPrinter(sec, val){
+  if (!db.settings) db.settings = {};
+  if (!db.settings.sectionPrinters) db.settings.sectionPrinters = {};
+  if (val === 'bt' || val === 'normal') db.settings.sectionPrinters[sec] = val; else delete db.settings.sectionPrinters[sec];
+  save(); renderTables();
+  toast('🖨️ ' + sec + ': ' + (val === 'bt' ? 'Bluetooth printer' : val === 'normal' ? 'PC printer' : 'Default (Settings)'), '#00A878');
 }
 
 // One Print button on the "Bill Complete" screen: prints with whatever
 // printer is chosen in Settings. If both are chosen, the Bluetooth printer
 // is used when it is connected, otherwise the normal (browser) print.
 function bbPrintBillAuto(orderId) {
-  var mode = getPrinterMode();
+  var mode = getPrinterMode(bbOrderTid(orderId));
   if (mode !== 'bt' && mode !== 'normal') mode = (typeof btConnected !== 'undefined' && btConnected) ? 'bt' : 'normal';
   if (mode === 'bt') btPrintBill(orderId); else printBill(orderId);
 }
@@ -5609,7 +5635,7 @@ function bbShareBillToggle(orderId) {
 }
 
 function getBillPrintButtonsHtml(orderId) {
-  var mode = getPrinterMode();
+  var mode = getPrinterMode(bbOrderTid(orderId));
   var html = '';
   if (mode === 'normal' || mode === 'both') {
     html += '<button class="btn btn-green" data-oid="' + orderId + '" onclick="printBill(this.dataset.oid)">🖨️ Print</button>';
@@ -5621,7 +5647,7 @@ function getBillPrintButtonsHtml(orderId) {
 }
 
 function getBillPrintButtonFullHtml(orderId) {
-  var mode = getPrinterMode();
+  var mode = getPrinterMode(bbOrderTid(orderId));
   var html = '';
   if (mode === 'normal' || mode === 'both') {
     html += '<button class="btn btn-green btn-full" data-oid="' + orderId + '" onclick="printBill(this.dataset.oid)">🖨️ Print Bill</button>';
@@ -12260,7 +12286,20 @@ function renderTables() {
     '<div class="ts"><div class="ts-val" style="color:#DC2626">'+bill+'</div><div class="ts-lbl">🔴 Bill Pending</div></div>';
   const sections = ['All',...new Set(db.tables.map(t=>t.section||'Main'))];
   const tabsEl = document.getElementById('table-section-tabs');
-  if(tabsEl) tabsEl.innerHTML = sections.map(s=>'<button class="tst '+(activeTableSection===s?'active':'')+'" onclick="activeTableSection=\''+s+'\';renderTables()">'+s+'</button>').join('');
+  const _sp = (db.settings && db.settings.sectionPrinters) || {};
+  if(tabsEl) tabsEl.innerHTML = sections.map(s=>'<button class="tst '+(activeTableSection===s?'active':'')+'" data-sec="'+esc(s)+'" onclick="activeTableSection=this.dataset.sec;renderTables()">'+esc(s)+(_sp[s]==='bt'?' 📡':_sp[s]==='normal'?' 🖨️':'')+'</button>').join('');
+  const _spEl = document.getElementById('table-section-printer');
+  if(_spEl){
+    if(activeTableSection!=='All' && currentRole==='owner'){
+      const v = _sp[activeTableSection]||'';
+      _spEl.style.display='flex';
+      _spEl.innerHTML = '<span style="font-size:0.78rem;font-weight:700;color:#475569">🖨️ <b>'+esc(activeTableSection)+'</b> ka printer:</span>'
+        + '<select class="form-inp" style="flex:1;max-width:240px;padding:7px" data-sec="'+esc(activeTableSection)+'" onchange="bbSetSectionPrinter(this.dataset.sec,this.value)">'
+        + '<option value=""'+(v===''?' selected':'')+'>Default (Settings wala)</option>'
+        + '<option value="bt"'+(v==='bt'?' selected':'')+'>📡 Bluetooth printer</option>'
+        + '<option value="normal"'+(v==='normal'?' selected':'')+'>🖨️ PC printer (USB / normal)</option></select>';
+    } else { _spEl.style.display='none'; _spEl.innerHTML=''; }
+  }
   const filtered = activeTableSection==='All' ? db.tables : db.tables.filter(t=>(t.section||'Main')===activeTableSection);
   const gridEl = document.getElementById('tables-grid');
   if(!gridEl) return;
@@ -12529,6 +12568,11 @@ function clearTable(tableId) {
   save(); renderTables(); toast('Table cleared');
 }
 
+function bbSectionDatalist(){
+  var set = {}; (db.tables || []).forEach(function(t){ set[t.section || 'Main'] = 1; });
+  ['Indoor','Outdoor','Other Outlet'].forEach(function(x){ set[x] = 1; });
+  return '<datalist id="bb-sec-list">' + Object.keys(set).map(function(x){ return '<option value="' + esc(x) + '">'; }).join('') + '</datalist>';
+}
 function showAddTableModal() {
   if (!(hasFeature('table_manage') || hasFeature('hotel_module'))) { toast('Table/Room Manage feature aapke plan mein nahi hai. Admin se contact karein.', '#FF6B35'); return; }
   document.getElementById('modal-body').innerHTML =
@@ -12540,7 +12584,7 @@ function showAddTableModal() {
     '<div class="form-group" style="flex:1"><label class="form-label">Capacity</label>'+
     '<input class="form-inp" id="new-table-cap" type="number" value="4"/></div>'+
     '<div class="form-group" style="flex:1"><label class="form-label">Section</label>'+
-    '<input class="form-inp" id="new-table-sec" placeholder="Indoor"/></div></div>'+
+    '<input class="form-inp" id="new-table-sec" placeholder="Indoor" list="bb-sec-list"/>'+bbSectionDatalist()+'</div></div>'+
     '<button class="btn btn-primary btn-full" onclick="saveNewTable()">✅ Add Table</button>';
   openModal();
 }
@@ -12587,7 +12631,7 @@ function editTableModal(tableId) {
     '<div class="form-group" style="flex:1"><label class="form-label">Capacity</label>'+
     '<input class="form-inp" id="edit-table-cap" type="number" value="'+(parseInt(t.capacity)||4)+'"/></div>'+
     '<div class="form-group" style="flex:1"><label class="form-label">Section</label>'+
-    '<input class="form-inp" id="edit-table-sec" value="'+esc(t.section||'Indoor')+'"/></div></div>'+
+    '<input class="form-inp" id="edit-table-sec" value="'+esc(t.section||'Indoor')+'" list="bb-sec-list"/>'+bbSectionDatalist()+'</div></div>'+
     '<div style="font-size:0.68rem;color:#6B7A99;margin-bottom:10px">Pehle se chhapa hua QR code kaam karta rahega — naya naam customer ko dikhane ke liye QR dobara print kar sakte hain.</div>'+
     '<button class="btn btn-primary btn-full" data-tid="'+t.id+'" onclick="saveEditTable(this.dataset.tid)">💾 Save Changes</button>'+
     '<button class="btn btn-outline btn-full" style="margin-top:8px" onclick="showManageLocations(\'table\')">← Back</button>';
