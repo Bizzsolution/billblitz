@@ -1192,7 +1192,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.13-3</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.13-6</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -7585,17 +7585,18 @@ function addToOrder(menuId){
 function changeQty(menuId,delta){
   const idx=order.items.findIndex(i=>i.menuId===menuId);
   if(idx===-1) return;
-  order.items[idx].qty+=delta;
+  order.items[idx].qty = Math.round((order.items[idx].qty + delta) * 100) / 100;  // half qty (0.5) safe
   if(order.items[idx].qty<=0) order.items.splice(idx,1);
   renderOrderItems();
 }
 
 // Type the quantity directly (e.g. 80) instead of tapping + 80 times.
+// Half / decimal qty allowed (0.5, 1.5, 2.25…) — amount = rate × qty.
 function bbSetQty(menuId, val){
   var idx = order.items.findIndex(function(i){ return i.menuId === menuId; });
   if (idx === -1) return;
   if (String(val).trim() === '') { renderOrderItems(); return; }  // cleared box = no change
-  var n = Math.floor(Number(val));
+  var n = Math.round(Number(String(val).replace(',', '.')) * 100) / 100;
   if (!isFinite(n) || n < 0) { renderOrderItems(); return; }
   if (n > 9999) { toast('Qty bahut zyada hai (max 9999)', '#FF6B35'); renderOrderItems(); return; }
   var cur = order.items[idx].qty;
@@ -7621,7 +7622,7 @@ function renderOrderItems(){
       <div class="oi-name">${esc(i.name)}${isNew && order.kotRound>0 ? ' <span style="background:#DCFCE7;color:#16A34A;font-size:0.6rem;font-weight:700;padding:1px 6px;border-radius:10px;margin-left:4px">NEW</span>' : ''}</div>
       <div class="oi-qty">
         <button class="qty-btn" onclick="changeQty('${i.menuId}',-1)">−</button>
-        <input type="number" inputmode="numeric" min="0" step="1" class="oi-qty-inp" value="${i.qty}" data-mid="${esc(i.menuId)}" onfocus="this.select()" onchange="bbSetQty(this.dataset.mid,this.value)" onkeydown="if(event.key==='Enter'){this.blur();}" aria-label="Quantity">
+        <input type="number" inputmode="decimal" min="0" step="0.5" class="oi-qty-inp" value="${i.qty}" data-mid="${esc(i.menuId)}" onfocus="this.select()" onchange="bbSetQty(this.dataset.mid,this.value)" onkeydown="if(event.key==='Enter'){this.blur();}" aria-label="Quantity">
         <button class="qty-btn" onclick="changeQty('${i.menuId}',1)">+</button>
       </div>
       <div class="oi-price">${fmt(i.price*i.qty)}</div>
@@ -7709,7 +7710,7 @@ function renderKitchenPage() {
     var statusColor = t.status === 'pending' ? '#DC2626' : (t.status === 'preparing' ? '#D97706' : '#16A34A');
     var statusLabel = t.status === 'pending' ? 'NAYA' : (t.status === 'preparing' ? 'BAN RAHA HAI' : 'READY');
     var elapsed = Math.round((new Date() - new Date(t.createdAt)) / 60000);
-    var itemsHtml = t.items.map(function(it){ return '<div style="font-weight:700;font-size:0.9rem">' + (parseInt(it.qty,10)||0) + 'x ' + esc(it.name) + '</div>'; }).join('');
+    var itemsHtml = t.items.map(function(it){ return '<div style="font-weight:700;font-size:0.9rem">' + (Number(it.qty)||0) + 'x ' + esc(it.name) + '</div>'; }).join('');
     var nextBtn = '';
     if (t.status === 'pending') nextBtn = '<button class="btn btn-yellow" style="flex:1" data-tid="' + t.id + '" onclick="advanceKitchenTicket(this.dataset.tid,\'preparing\')">👨‍🍳 Banana Shuru Karo</button>';
     else if (t.status === 'preparing') nextBtn = '<button class="btn btn-green" style="flex:1" data-tid="' + t.id + '" onclick="advanceKitchenTicket(this.dataset.tid,\'ready\')">✅ Ready!</button>';
@@ -7823,7 +7824,7 @@ async function printKOTRoundViaBT(items, roundNum) {
 
 function printKOTRoundViaOverlay(items, roundNum) {
   var rows = items.map(function(it) {
-    return '<tr><td style="padding:4px 0;font-weight:700">' + (parseInt(it.qty,10)||0) + 'x ' + esc(it.name) + '</td></tr>';
+    return '<tr><td style="padding:4px 0;font-weight:700">' + (Number(it.qty)||0) + 'x ' + esc(it.name) + '</td></tr>';
   }).join('');
 
   var html = '<div class="print-bill-wrap">'
