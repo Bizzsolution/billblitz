@@ -1243,7 +1243,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.21-1</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.21-2</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -4726,6 +4726,7 @@ function finishLogin(role){
   // Role is known only now — re-apply feature gating so role-dependent
   // modules (Hotel mode switch) show up right after login.
   try { applyFeatureGating(); } catch (e) {}
+  try { bbMaybeForcePwdChange(); } catch (eFw) {}
   try { maybeForcePinChange(0); } catch (eFp) {}
   if(currentRole==='kitchen'){ setPage('kitchen'); }
   else { renderDashboard(); }
@@ -6175,8 +6176,56 @@ function pinPolicyError(newPins){
   }
   return '';
 }
+// ── Admin "Login Reset" gives a user a temporary password (logins[role].mustChange).
+// On the first login with it, that user must set their own new password before using the app.
+function bbMaybeForcePwdChange(){
+  var role = currentRole; if (!role || document.getElementById('force-pwd-screen')) return;
+  var A = getLogins()[role];
+  if (!A || !A.mustChange || !A.u) return;
+  var box = document.createElement('div');
+  box.id = 'force-pwd-screen';
+  box.style.cssText = 'position:fixed;inset:0;z-index:100002;background:rgba(15,25,35,0.97);display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow:auto';
+  box.innerHTML = '<div style="background:#fff;border-radius:18px;max-width:420px;width:100%;padding:20px;margin:auto">'
+    + '<div style="font-size:1.1rem;font-weight:800;margin-bottom:6px">🔐 Apna naya Password banayein</div>'
+    + '<div style="font-size:0.8rem;color:#6B7A99;margin-bottom:14px;line-height:1.5">Aapka password reset kiya gaya tha. Aage badhne se pehle apna <b>naya password</b> banayein. Password mein letter aur number dono hon (kam se kam 6 akshar).</div>'
+    + '<div style="background:#F3F6FC;border-radius:10px;padding:9px 12px;margin-bottom:10px;font-size:0.82rem">' + (PIN_ROLE_LABEL[role] || role) + ' · User ID: <b>' + esc(A.u) + '</b></div>'
+    + '<input class="form-inp" id="fw-p1" type="password" autocomplete="new-password" maxlength="64" placeholder="Naya password" style="margin-bottom:8px"/>'
+    + '<input class="form-inp" id="fw-p2" type="password" autocomplete="new-password" maxlength="64" placeholder="Naya password dobara"/>'
+    + '<div id="fw-err" style="color:#DC2626;font-size:0.8rem;min-height:18px;margin:8px 0"></div>'
+    + '<button class="btn btn-primary btn-full" onclick="bbSaveForcedPwd()">✅ Password Save Karein</button>'
+    + '<button class="btn btn-full" style="margin-top:8px;background:transparent;color:#6B7A99;border:0" onclick="bbForcePwdLogout()">🔒 Logout</button></div>';
+  document.body.appendChild(box);
+  setTimeout(function(){ var el = document.getElementById('fw-p1'); if (el) el.focus(); }, 50);
+}
+function bbSaveForcedPwd(){
+  var role = currentRole, L = Object.assign({}, getLogins()), A = L[role];
+  var err = document.getElementById('fw-err');
+  function fail(m){ if (err) err.textContent = '❌ ' + m; }
+  if (!A || !A.u) { var b0 = document.getElementById('force-pwd-screen'); if (b0) b0.remove(); return; }
+  var p1 = (document.getElementById('fw-p1') || {}).value || '', p2 = (document.getElementById('fw-p2') || {}).value || '';
+  var e = passwordPolicyError(A.u, p1);
+  if (e) return fail(e);
+  if (p1 !== p2) return fail('Dono password match nahi hue');
+  if (verifyPwd(A.u, p1, A.h)) return fail('Naya password temporary password se alag hona chahiye');
+  L[role] = { u: A.u, h: hashPwd(A.u, p1) };
+  if (!db.settings) db.settings = {};
+  db.settings.logins = L;
+  save();
+  var box = document.getElementById('force-pwd-screen'); if (box) box.remove();
+  toast('✅ Naya password set ho gaya! Agli baar isi password se login karein.', '#00A878');
+  try { maybeForcePinChange(0); } catch (eFp) {}
+}
+function bbForcePwdLogout(){
+  var box = document.getElementById('force-pwd-screen'); if (box) box.remove();
+  currentRole = null; pinBuffer = '';
+  try { updateOutletChip(); } catch (e) {}
+  try { updatePinDots(); } catch (e) {}
+  document.getElementById('login-screen').style.display = 'flex';
+  document.getElementById('login-error').textContent = '';
+  try { resetLoginForm(); } catch (e) {}
+}
 function maybeForcePinChange(tries){
-  if (currentRole !== 'owner' || document.getElementById('force-pin-screen')) return;
+  if (currentRole !== 'owner' || document.getElementById('force-pin-screen') || document.getElementById('force-pwd-screen')) return;
   // Wait until the real PINs have come down from the cloud (max ~2 min).
   if (licenseState.status === 'active' && !hasHydratedFromCloud) {
     if ((tries || 0) < 40) setTimeout(function(){ maybeForcePinChange((tries || 0) + 1); }, 3000);
