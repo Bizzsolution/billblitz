@@ -237,6 +237,57 @@ tr:nth-child(even) td{background:#FFFFFF;}
 
 /* REPORT TABS */
 .rep-tabs{display:flex;gap:4px;margin-bottom:13px;}
+/* ── Report layouts (Settings → 📊 Report Settings) ── */
+.rpx-seg{display:flex;background:#E2E8F0;border-radius:12px;padding:3px;gap:2px;margin-bottom:10px}
+.rpx-seg button{flex:1;border:0;background:transparent;font-size:0.74rem;font-weight:700;color:#475569;padding:8px 0;border-radius:9px;cursor:pointer;white-space:nowrap}
+.rpx-seg button.on{background:#fff;color:#1D4ED8;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.rpx-hero{background:linear-gradient(135deg,#2563EB,#4F46E5);border-radius:18px;color:#fff;padding:14px 16px;margin-bottom:8px}
+.rpx-hero .k{font-size:0.72rem;opacity:.88}.rpx-hero .v{font-size:1.9rem;font-weight:800;line-height:1.15;margin:2px 0 4px}
+.rpx-chip{display:inline-block;background:rgba(255,255,255,.2);border-radius:20px;font-size:0.68rem;padding:3px 9px;margin-right:4px}
+.rpx-k3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.rpx-kp{background:#fff;border-radius:14px;padding:10px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+.rpx-kp .k{font-size:0.66rem;color:#64748B}.rpx-kp .v{font-size:0.98rem;font-weight:800;color:#0F172A;margin-top:2px;word-break:break-all}
+.rpx-sec{font-size:0.78rem;font-weight:700;color:#334155;margin:2px 0 7px}
+.rpx-tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-bottom:12px}
+.rpx-tile{background:#fff;border:0;border-radius:14px;text-align:center;padding:10px 2px;font-size:0.68rem;font-weight:700;color:#334155;box-shadow:0 1px 3px rgba(0,0,0,.07);cursor:pointer}
+.rpx-tile .i{font-size:1.35rem;display:block;margin-bottom:3px}
+.rpx-tile.on{background:#EEF2FF;outline:2px solid #4F46E5;color:#3730A3}
+.rpx-utabs{display:flex;gap:18px;border-bottom:2px solid #E2E8F0;overflow-x:auto;margin-bottom:10px;scrollbar-width:none}
+.rpx-utabs::-webkit-scrollbar{display:none}
+.rpx-utabs button{border:0;background:transparent;padding:8px 0;font-size:0.82rem;font-weight:700;color:#64748B;white-space:nowrap;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-2px}
+.rpx-utabs button.on{color:#EA580C;border-bottom-color:#EA580C}
+.rpx-prow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px}
+.rpx-dd{background:#fff;border:1px solid #CBD5E1;border-radius:10px;padding:8px 12px;font-size:0.8rem;font-weight:700;color:#0F172A;cursor:pointer}
+.rpx-ex{border:0;font-size:0.78rem;font-weight:700;color:#15803D;background:#DCFCE7;padding:9px 13px;border-radius:10px;cursor:pointer}
+.rpx-snap{background:linear-gradient(160deg,#0F172A,#1E3A8A);color:#fff;border-radius:18px;padding:14px 16px 22px;margin-bottom:0}
+.rpx-snap .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.rpx-pill{border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:20px;padding:6px 12px;font-size:0.74rem;font-weight:700;cursor:pointer;white-space:nowrap}
+.rpx-snap .big{font-size:2.1rem;font-weight:800;line-height:1.1;margin-top:4px}
+.rpx-snap .sm{font-size:0.72rem;opacity:.82}
+.rpx-topitem{margin-top:8px;background:rgba(250,204,21,.16);border:1px dashed #FACC15;border-radius:10px;padding:6px 10px;font-size:0.74rem}
+.rpx-m3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.rpx-m3 div{background:rgba(255,255,255,.1);border-radius:12px;padding:8px}.rpx-m3 span{font-size:0.64rem;opacity:.8}.rpx-m3 b{display:block;font-size:0.9rem}
+.rpx-list{background:#fff;border-radius:18px;margin:-12px 6px 12px;position:relative;box-shadow:0 4px 14px rgba(0,0,0,.08);overflow:hidden}
+.rpx-li{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid #F1F5F9;cursor:pointer;width:100%;background:#fff;border-left:0;border-right:0;border-top:0;text-align:left}
+.rpx-li:last-child{border-bottom:0}
+.rpx-ic{width:38px;height:38px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:1.15rem;flex-shrink:0}
+.rpx-li .t{flex:1;min-width:0}.rpx-li .t b{display:block;font-size:0.86rem;color:#0F172A}.rpx-li .t span{font-size:0.68rem;color:#64748B}
+.rpx-li .a{font-size:0.86rem;font-weight:800;color:#0F172A;white-space:nowrap}.rpx-li .c{color:#CBD5E1;font-size:1.1rem}
+.rpx-dh{display:flex;align-items:center;gap:8px;background:#fff;border-radius:14px;padding:10px 12px;margin-bottom:10px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+.rpx-dh .bk{border:0;background:#EFF6FF;color:#2563EB;font-size:1.05rem;font-weight:800;border-radius:10px;width:34px;height:34px;cursor:pointer}
+.rpx-dh b{flex:1;font-size:0.95rem;color:#0F172A}
+.rpx-opt{display:flex;justify-content:space-between;align-items:center;width:100%;padding:12px 6px;font-size:0.9rem;border:0;border-bottom:1px solid #F1F5F9;background:transparent;color:#334155;cursor:pointer;text-align:left}
+.rpx-opt.on{color:#EA580C;font-weight:800}
+.rpx-ti{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid #F1F5F9;font-size:0.8rem;color:#334155}
+.rpx-ti:last-child{border-bottom:0}.rpx-ti .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rpx-ti .q{color:#64748B;font-size:0.72rem;white-space:nowrap}.rpx-ti b{min-width:74px;text-align:right;color:#0F172A}
+.rpx-rk{width:20px;height:20px;border-radius:50%;background:#FEF3C7;color:#B45309;font-size:0.66rem;font-weight:800;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.rpx-rk.g{background:#FACC15;color:#78350F}
+.rpl-opt{border:2px solid #E2E8F5;border-radius:14px;padding:10px;cursor:pointer;background:#fff}
+.rpl-opt.sel{border-color:#2563EB;background:#EFF6FF}
+.rpl-opt .h{font-weight:800;font-size:0.82rem;color:#0F172A;margin:6px 0 2px}.rpl-opt .d{font-size:0.68rem;color:#64748B;line-height:1.35}
+.rpl-mini{height:64px;border-radius:9px;background:#F3F6FC;padding:6px;display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.rpl-mini i{display:block;border-radius:4px}
 .rep-tab{flex:1;padding:7px;border-radius:8px;border:1.5px solid #E2E8F5;background:#fff;font-weight:700;font-size:0.75rem;cursor:pointer;color:#6B7A99;text-align:center;}
 .rep-tab.active{background:#2563EB;color:#fff;border-color:#2563EB;}
 
@@ -1192,7 +1243,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.13-6</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.21-1</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -1606,45 +1657,29 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button class="rep-tab" id="rep-src-combined" onclick="setReportSource('combined')">🔀 Combined</button>
     </div>
 
-    <!-- Period selector -->
-    <div class="rep-tabs">
-      <button class="rep-tab active" id="rep-today" onclick="setRepTab('today')">Today</button>
-      <button class="rep-tab" id="rep-week" onclick="setRepTab('week')">This Week</button>
-      <button class="rep-tab" id="rep-month" onclick="setRepTab('month')">This Month</button>
-      <button class="rep-tab" id="rep-all" onclick="setRepTab('all')">All Time</button>
-      <button class="rep-tab" id="rep-custom" onclick="setRepTab('custom')">📅 Specific Month</button>
-      <button class="rep-tab" id="rep-range" onclick="setRepTab('range')">📆 Date Range</button>
-    </div>
-    <div id="rep-month-picker" style="display:none;margin-bottom:10px">
-      <input class="form-inp" id="rep-month-input" type="month" onchange="onRepMonthPick()"/>
-    </div>
+    <!-- Report layout shell (Settings → 📊 Report Settings: A / B / C) -->
+    <div id="rep-shell-top"></div>
     <div id="rep-range-picker" style="display:none;margin-bottom:10px">
       <div style="display:flex;gap:8px;align-items:center">
         <div style="flex:1"><label class="form-label" style="font-size:0.68rem">From</label><input class="form-inp" id="rep-range-from" type="date" onchange="onRepRangePick()"/></div>
         <div style="flex:1"><label class="form-label" style="font-size:0.68rem">To</label><input class="form-inp" id="rep-range-to" type="date" onchange="onRepRangePick()"/></div>
       </div>
-      <div style="font-size:0.68rem;color:#9CA3AF;margin-top:4px">Ek hi specific date dekhni ho toh From aur To mein wahi date daal dein</div>
+      <div style="font-size:0.68rem;color:#9CA3AF;margin-top:4px">Poora mahina chahiye? From mein 1 tarikh aur To mein mahine ki aakhri tarikh daal dein. Ek hi din ke liye dono mein same date.</div>
     </div>
-
-    <!-- Report type selector -->
-    <div class="rep-type-grid" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px">
-      <button class="btn btn-primary" id="rt-sales" onclick="setReportType('sales')">💰 Sales Report</button>
-      <button class="btn btn-outline" id="rt-expense" onclick="setReportType('expense')">💸 Expense Report</button>
-      <button class="btn btn-outline" id="rt-purchase" onclick="setReportType('purchase')">🛒 Purchase Report</button>
-      <button class="btn btn-outline" id="rt-gst" onclick="setReportType('gst')">📋 GST Report</button>
-      <button class="btn btn-outline" id="rt-profit" onclick="setReportType('profit')" style="grid-column:1/-1">📈 Profitability Report</button>
-    </div>
+    <div id="rep-shell-mid"></div>
 
     <!-- Only relevant for Sales Report — shown/hidden by renderReports() -->
+    <div id="rep-detail-wrap">
     <div class="rep-tabs" id="sales-view-tabs" style="display:none;margin-bottom:6px">
       <button class="rep-tab active" id="sales-view-txn" onclick="setSalesView('txn')">📋 Transactions</button>
       <button class="rep-tab" id="sales-view-split" onclick="setSalesView('split')">💳 Payment Split</button>
     </div>
 
     <div id="report-content"></div>
+    </div>
 
     <!-- Order History Export (moved out of the main view — export only) -->
-    <div class="card" style="margin-top:10px">
+    <div class="card" style="margin-top:10px" id="rep-orders-card">
       <div class="card-header"><div class="card-title">🧾 Order History Export</div></div>
       <div class="card-body">
         <div style="font-size:0.78rem;color:#6B7A99;margin-bottom:10px">Poori order history download karein (chuni gayi period ke hisaab se)</div>
@@ -1978,6 +2013,15 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <div class="card-body">
         <div style="font-size:0.78rem;color:#6B7A99;margin-bottom:10px">Billing screen par menu items ke cards kaise dikhen — ek theme chunein. Sabhi devices par same dikhega.</div>
         <div id="menu-theme-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px"></div>
+      </div>
+    </div>
+
+    <!-- Report Settings -->
+    <div class="card" style="margin-bottom:10px" data-notr>
+      <div class="card-header"><div class="card-title">📊 Report Settings</div><span class="badge badge-blue">Reports screen</span></div>
+      <div class="card-body">
+        <div style="font-size:0.78rem;color:#6B7A99;margin-bottom:10px">Reports screen kaisi dikhe — ek design chunein. Sabhi devices par same dikhega. Data aur Excel/PDF teeno mein same rehta hai.</div>
+        <div id="report-layout-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px"></div>
       </div>
     </div>
 
@@ -5935,6 +5979,7 @@ function renderSettingsPage(){
   var pmSel = document.getElementById('printer-mode-sel');
   if(pmSel) pmSel.value = db.settings?.printerMode || 'both';
   bbRenderMenuThemePicker();
+  try { bbRenderReportLayoutPicker(); } catch(eRl) {}
   bbRenderBillQrSettings();
   var dpChk = document.getElementById('set-direct-print');
   if(dpChk) dpChk.checked = bbDirectPrintOn();
@@ -10859,6 +10904,7 @@ let repDateRange = null; // {from, to} YYYY-MM-DD strings when repTab === 'range
 let reportType = 'sales';  // 'sales' | 'expense' | 'purchase' | 'gst' | 'profit'
 
 function setRepTab(t){
+  if (t === 'custom') t = 'month';   // "Specific Month" removed — Date Range covers any month
   repTab=t;
   ['today','week','month','all','custom','range'].forEach(function(x){
     var el = document.getElementById('rep-'+x);
@@ -11027,6 +11073,7 @@ function setReportSource(src) {
 }
 
 function renderReports(){
+  try { bbRenderReportShell(); } catch (eShell) { try { console.warn('report shell', eShell); } catch(_) {} }
   // Data-source selection (Restaurant/Banquet/Combined) only makes sense for
   // revenue-based reports (Sales/GST/Profitability) — Expense and Purchase
   // reports are about the restaurant's own operational costs regardless of
@@ -11045,8 +11092,8 @@ function renderReports(){
 
   // Only Sales/GST/Profitability actually consume getPeriodOrders() — no
   // need to trigger a Firestore fetch for Expense/Purchase report views.
-  if (reportType==='sales' || reportType==='gst' || reportType==='profit' || !reportType) {
-    ensureReportOrdersFresh();
+  if (reportType==='sales' || reportType==='gst' || reportType==='profit' || !reportType || bbReportLayout() !== 'B') {
+    ensureReportOrdersFresh();   // A / C summary cards always show sales too
   }
 
   if(reportType==='expense') renderExpenseReportView();
@@ -11085,9 +11132,7 @@ function renderSalesReportView(){
   var card=orders.filter(function(o){return o.payment==='card';}).length;
   var other=orders.filter(function(o){return o.payment==='other';}).length;
 
-  var itemCount={};
-  orders.forEach(function(o){o.items.forEach(function(i){ itemCount[i.name]=(itemCount[i.name]||0)+i.qty; });});
-  var topItems=Object.entries(itemCount).sort(function(a,b){return b[1]-a[1];}).slice(0,5);
+  var topItems=bbTopItems(orders, 5);
 
   // Transaction-wise list — newest first, capped at 200 rows on screen so
   // a very busy period doesn't freeze rendering (Excel/PDF export already
@@ -11116,7 +11161,7 @@ function renderSalesReportView(){
     +'<div class="bill-row"><span>Total Discounts Given</span><span>-'+fmt(disc)+'</span></div>'
     +'</div></div>'
     +'<div class="card" style="margin-bottom:10px"><div class="card-header"><div class="card-title">🏆 Top Selling Items</div></div><div class="card-body">'
-    +(topItems.length?topItems.map(function(item,i){return '<div class="bill-row"><span><span style="font-weight:700;color:#FFD700;margin-right:6px">#'+(i+1)+'</span>'+esc(item[0])+'</span><span class="badge badge-green">'+item[1]+' sold</span></div>';}).join(''):'<div class="empty" style="padding:1rem">No orders in this period.</div>')
+    +(topItems.length?topItems.map(function(it,i){return '<div class="rpx-ti"><span class="rpx-rk'+(i===0?' g':'')+'">'+(i+1)+'</span><span class="n">'+esc(it.name)+'</span><span class="q">'+bbQtyTxt(it.qty)+' pcs</span><b>'+bbRs(it.amt)+'</b></div>';}).join(''):'<div class="empty" style="padding:1rem">No orders in this period.</div>')
     +'</div></div>'
     +'<div class="card" style="margin-bottom:10px"><div class="card-header"><div class="card-title">📋 Transactions ('+orders.length+')</div></div><div class="card-body" style="max-height:400px;overflow-y:auto">'
     +(txnRows || '<div class="empty" style="padding:1rem">Is period mein koi transaction nahi.</div>')
@@ -11223,7 +11268,7 @@ function exportSalesExcel(){
     // No mixed-mode orders this period — the plain single-sheet export
     // already tells the whole story, so keep using the same shared
     // exporter everyone else's reports use.
-    exportToExcel('Sales_Report_'+getPeriodLabel().replace(/\s/g,'_'), 'Sales', headers, rows);
+    exportToExcel('Sales_Report_'+getPeriodLabel().replace(/\s/g,'_'), 'Sales', headers, rows, bbReportChartSpecs('sales'));
     return;
   }
 
@@ -11262,7 +11307,7 @@ function exportSalesExcel(){
 
       XLSX.utils.book_append_sheet(wb, ws, 'Sales');
       XLSX.utils.book_append_sheet(wb, breakupWs, 'Payment Breakup');
-      XLSX.writeFile(wb, 'Sales_Report_'+getPeriodLabel().replace(/\s/g,'_')+'.xlsx');
+      bbWriteWorkbook(wb, 'Sales_Report_'+getPeriodLabel().replace(/\s/g,'_')+'.xlsx', bbReportChartSpecs('sales'));
       toast('✅ Excel file download ho gayi! "Mixed" pe click karke breakup dekhein.', '#00A878');
     } catch (e) {
       toast('Excel export mein error: ' + e.message, '#FF6B35');
@@ -11278,6 +11323,7 @@ function exportSalesPDF(){
     return '<tr><td>'+displayBillNo(o)+'</td><td>'+fmtDate(o.date)+' '+fmtTime(o.date)+'</td><td>'+o.items.length+'</td><td>'+o.payment+'</td><td>'+fmt(o.total)+'</td></tr>';
   }).join('');
   var html = '<div class="sr"><div class="sc"><div class="sv" style="color:#16A34A">'+fmt(total)+'</div><div class="sl">Revenue</div></div><div class="sc"><div class="sv" style="color:#2563EB">'+orders.length+'</div><div class="sl">Orders</div></div><div class="sc"><div class="sv" style="color:#7C3AED">'+fmt(tax)+'</div><div class="sl">Tax</div></div></div>'
+    + bbChartsPdfHtml(bbReportChartSpecs('sales'))
     +'<div class="ps"><div class="pst">Order Details</div><table><tr><th>Order#</th><th>Date/Time</th><th>Items</th><th>Payment</th><th>Total</th></tr>'+rows+'</table></div>';
   openPDF('Sales Report - '+getPeriodLabel(), html);
 }
@@ -11310,7 +11356,7 @@ function exportExpenseExcel(){
   var expenses = getPeriodExpenses();
   var headers = ['Date','Description','Category','Payment Mode','Amount'];
   var rows = expenses.map(function(e){ return [fmtDate(e.date), e.description, e.category||'Other', e.paymentMode||'Cash', e.amount]; });
-  exportToExcel('Expense_Report_'+getPeriodLabel().replace(/\s/g,'_'), 'Expenses', headers, rows);
+  exportToExcel('Expense_Report_'+getPeriodLabel().replace(/\s/g,'_'), 'Expenses', headers, rows, bbReportChartSpecs('expense'));
 }
 
 function exportExpensePDF(){
@@ -11321,6 +11367,7 @@ function exportExpensePDF(){
   var rows = expenses.map(function(e){ return '<tr><td>'+fmtDate(e.date)+'</td><td>'+esc(e.description)+'</td><td>'+esc(e.category||'Other')+'</td><td>'+fmt(e.amount)+'</td></tr>'; }).join('');
   var catRows = Object.entries(byCat).map(function(c){ return '<tr><td>'+esc(c[0])+'</td><td>'+fmt(c[1])+'</td></tr>'; }).join('');
   var html = '<div class="sr"><div class="sc"><div class="sv" style="color:#DC2626">'+fmt(total)+'</div><div class="sl">Total Expenses</div></div><div class="sc"><div class="sv" style="color:#2563EB">'+expenses.length+'</div><div class="sl">Entries</div></div></div>'
+    + bbChartsPdfHtml(bbReportChartSpecs('expense'))
     +'<div class="ps"><div class="pst">Category Breakdown</div><table><tr><th>Category</th><th>Amount</th></tr>'+catRows+'</table></div>'
     +'<div class="ps"><div class="pst">All Expenses</div><table><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount</th></tr>'+rows+'</table></div>';
   openPDF('Expense Report - '+getPeriodLabel(), html);
@@ -11361,7 +11408,7 @@ function exportPurchaseExcel(){
     var st=pd>=p.total?'Paid':(pd>0?'Partial':'Pending');
     return [fmtDate(p.date), p.supplier||'Unknown', p.items.length, p.total, pd, Math.max(0,p.total-pd), st];
   });
-  exportToExcel('Purchase_Report_'+getPeriodLabel().replace(/\s/g,'_'), 'Purchases', headers, rows);
+  exportToExcel('Purchase_Report_'+getPeriodLabel().replace(/\s/g,'_'), 'Purchases', headers, rows, bbReportChartSpecs('purchase'));
 }
 
 function exportPurchasePDF(){
@@ -11374,6 +11421,7 @@ function exportPurchasePDF(){
     return '<tr><td>'+fmtDate(p.date)+'</td><td>'+esc(p.supplier||'Unknown')+'</td><td>'+p.items.length+'</td><td>'+fmt(p.total)+'</td><td>'+st+'</td></tr>';
   }).join('');
   var html = '<div class="sr"><div class="sc"><div class="sv" style="color:#2563EB">'+fmt(total)+'</div><div class="sl">Total</div></div><div class="sc"><div class="sv" style="color:#16A34A">'+fmt(paid)+'</div><div class="sl">Paid</div></div><div class="sc"><div class="sv" style="color:#D97706">'+fmt(Math.max(0,total-paid))+'</div><div class="sl">Pending</div></div></div>'
+    + bbChartsPdfHtml(bbReportChartSpecs('purchase'))
     +'<div class="ps"><div class="pst">Purchase Details</div><table><tr><th>Date</th><th>Supplier</th><th>Items</th><th>Total</th><th>Status</th></tr>'+rows+'</table></div>';
   openPDF('Purchase Report - '+getPeriodLabel(), html);
 }
@@ -11649,7 +11697,7 @@ function exportGSTExcel(){
   var orders = getPeriodOrders();
   var headers = BB_GST_TXN_HEAD;
   var rows = bbGstTxnExportRows(orders);
-  exportToExcel('GST_Report_'+getPeriodLabel().replace(/\s/g,'_'), 'GST', headers, rows);
+  exportToExcel('GST_Report_'+getPeriodLabel().replace(/\s/g,'_'), 'GST', headers, rows, bbReportChartSpecs('gst'));
 }
 
 function exportGSTPDF(){
@@ -11661,6 +11709,7 @@ function exportGSTPDF(){
     return '<tr><td>'+esc(String(r.bill))+'</td><td>'+esc(r.date)+'</td><td>'+_n(r.gross)+'</td><td>'+_n(r.disc)+'</td><td>'+_n(r.taxable)+'</td><td>'+r.rate+'%</td><td>'+_n(r.cgst)+'</td><td>'+_n(r.sgst)+'</td><td>'+_n(r.igst)+'</td><td>'+_n(r.gst)+'</td><td>'+_n(r.total)+'</td></tr>';
   }).join('') + '<tr style="font-weight:800"><td colspan="2">TOTAL</td><td>'+_n(_T.gross)+'</td><td>'+_n(_T.disc)+'</td><td>'+_n(_T.taxable)+'</td><td></td><td>'+_n(_T.cgst)+'</td><td>'+_n(_T.sgst)+'</td><td>'+_n(_T.igst)+'</td><td>'+_n(_T.gst)+'</td><td>'+_n(_T.total)+'</td></tr>';
   var html = '<div class="sr"><div class="sc"><div class="sv" style="color:#7C3AED">'+fmt(totalGST)+'</div><div class="sl">Total GST</div></div><div class="sc"><div class="sv" style="color:#2563EB">'+fmt(taxable)+'</div><div class="sl">Taxable Amt</div></div></div>'
+    + bbChartsPdfHtml(bbReportChartSpecs('gst'))
     +'<div class="ps"><div class="pst">Bill-wise GST (Transaction Level)</div><table><tr><th>Bill No</th><th>Date</th><th>Gross</th><th>Discount</th><th>Taxable</th><th>Rate</th><th>CGST</th><th>SGST</th><th>IGST</th><th>Total GST</th><th>Bill Total</th></tr>'+rows+'</table></div>';
   openPDF('GST Report - '+getPeriodLabel(), html);
 }
@@ -11715,7 +11764,7 @@ function exportProfitExcel(){
     ['Operating Expenses', -expenseTotal],
     ['Net Profit', netProfit]
   ];
-  exportToExcel('Profitability_Report_'+getPeriodLabel().replace(/\s/g,'_'), 'Profitability', headers, rows);
+  exportToExcel('Profitability_Report_'+getPeriodLabel().replace(/\s/g,'_'), 'Profitability', headers, rows, bbReportChartSpecs('profit'));
 }
 
 function exportProfitPDF(){
@@ -11727,7 +11776,7 @@ function exportProfitPDF(){
   var purchaseTotal = purchases.reduce(function(s,p){return s+p.total;},0);
   var grossProfit = revenue - purchaseTotal;
   var netProfit = grossProfit - expenseTotal;
-  var html = '<div class="ps"><div class="pst">Profit & Loss Statement</div><table>'
+  var html = bbChartsPdfHtml(bbReportChartSpecs('profit')) + '<div class="ps"><div class="pst">Profit & Loss Statement</div><table>'
     +'<tr><td>Total Revenue</td><td style="text-align:right;color:#16A34A">'+fmt(revenue)+'</td></tr>'
     +'<tr><td>Cost of Goods (Purchases)</td><td style="text-align:right;color:#DC2626">-'+fmt(purchaseTotal)+'</td></tr>'
     +'<tr><td><strong>Gross Profit</strong></td><td style="text-align:right;font-weight:700">'+fmt(grossProfit)+'</td></tr>'
@@ -11749,6 +11798,462 @@ function renderExportButtons(type, hasData){
     +'<button class="btn btn-outline" data-fn="'+fnName+'" onclick="if(checkFeatureAccess(\'pdf_reports\'))window[\'export\'+this.dataset.fn+\'PDF\']()">📄 PDF</button>';
 }
 
+// ═════════ BB REPORT CHARTS — native Excel charts + SVG charts for PDF ═════════
+// Chart spec: { type:'pie'|'donut'|'col'|'bar', title:'..', cats:[..], vals:[..], name:'Amount', colors:[optional per-point] }
+var BB_CH_COLORS = ['2563EB','F97316','16A34A','7C3AED','DC2626','0891B2','CA8A04','DB2777','4B5563','65A30D'];
+function bbChXml(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function bbChNum(v){ v = Number(v) || 0; return Math.round(v * 100) / 100; }
+function bbChClean(specs){
+  return (specs || []).map(function(s){
+    if (!s || !s.cats || !s.vals || (s.type !== 'pie' && s.type !== 'donut')) return s;
+    var keep = s.vals.map(function(v){ return Number(v) > 0; });   // pie/donut: drop 0 slices (e.g. "Pending 0")
+    var c = {}; for (var k in s) c[k] = s[k];
+    c.cats = s.cats.filter(function(x, i){ return keep[i]; }); c.vals = s.vals.filter(function(x, i){ return keep[i]; });
+    if (s.colors) c.colors = s.colors.filter(function(x, i){ return keep[i]; });
+    return c;
+  }).filter(function(s){
+    if (!s || !s.cats || !s.vals || !s.cats.length) return false;
+    if (s.type === 'pie' || s.type === 'donut') return s.vals.some(function(v){ return Number(v) > 0; });
+    return s.vals.some(function(v){ return Number(v) !== 0; });
+  });
+}
+
+// ── Excel: one chart XML part ──
+function bbChartPartXml(spec, sheet, r0){
+  var n = spec.cats.length, sh = "'" + String(sheet).replace(/'/g, "''") + "'";
+  var catRef = sh + '!$A$' + (r0 + 1) + ':$A$' + (r0 + n), valRef = sh + '!$B$' + (r0 + 1) + ':$B$' + (r0 + n), nameRef = sh + '!$B$' + r0;
+  var strPts = spec.cats.map(function(c, i){ return '<c:pt idx="' + i + '"><c:v>' + bbChXml(c) + '</c:v></c:pt>'; }).join('');
+  var numPts = spec.vals.map(function(v, i){ return '<c:pt idx="' + i + '"><c:v>' + bbChNum(v) + '</c:v></c:pt>'; }).join('');
+  var tx = '<c:tx><c:strRef><c:f>' + bbChXml(nameRef) + '</c:f><c:strCache><c:ptCount val="1"/><c:pt idx="0"><c:v>' + bbChXml(spec.name || 'Amount') + '</c:v></c:pt></c:strCache></c:strRef></c:tx>';
+  var cat = '<c:cat><c:strRef><c:f>' + bbChXml(catRef) + '</c:f><c:strCache><c:ptCount val="' + n + '"/>' + strPts + '</c:strCache></c:strRef></c:cat>';
+  var val = '<c:val><c:numRef><c:f>' + bbChXml(valRef) + '</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="' + n + '"/>' + numPts + '</c:numCache></c:numRef></c:val>';
+  var fill = function(hex){ return '<c:spPr><a:solidFill><a:srgbClr val="' + hex + '"/></a:solidFill><a:ln><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:ln></c:spPr>'; };
+  var colorOf = function(i){ return (spec.colors && spec.colors[i]) || BB_CH_COLORS[i % BB_CH_COLORS.length]; };
+  var noLn = '<c:spPr><a:noFill/><a:ln><a:noFill/></a:ln></c:spPr>';
+  var plot, legend = '';
+  if (spec.type === 'pie' || spec.type === 'donut') {
+    var dpts = spec.cats.map(function(c, i){ return '<c:dPt><c:idx val="' + i + '"/><c:bubble3D val="0"/>' + fill(colorOf(i)) + '</c:dPt>'; }).join('');
+    var dl = '<c:dLbls><c:numFmt formatCode="0%" sourceLinked="0"/>' + noLn + '<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1000" b="1"/></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr><c:showLegendKey val="0"/><c:showVal val="0"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="1"/><c:showBubbleSize val="0"/><c:showLeaderLines val="1"/></c:dLbls>';
+    var ser = '<c:ser><c:idx val="0"/><c:order val="0"/>' + tx + dpts + dl + cat + val + '</c:ser>';
+    plot = spec.type === 'donut'
+      ? '<c:doughnutChart><c:varyColors val="1"/>' + ser + '<c:firstSliceAng val="0"/><c:holeSize val="55"/></c:doughnutChart>'
+      : '<c:pieChart><c:varyColors val="1"/>' + ser + '<c:firstSliceAng val="0"/></c:pieChart>';
+    legend = '<c:legend><c:legendPos val="r"/><c:overlay val="0"/></c:legend>';
+  } else {
+    var horiz = spec.type === 'bar';
+    var perPt = !!(spec.colors && spec.colors.length > 1 && spec.colors.length === n);
+    var base = (!perPt && spec.colors && spec.colors[0]) || (horiz ? 'F97316' : '2563EB');
+    var bdpts = perPt ? spec.cats.map(function(c, i){ return '<c:dPt><c:idx val="' + i + '"/><c:invertIfNegative val="0"/><c:bubble3D val="0"/>' + fill(colorOf(i)) + '</c:dPt>'; }).join('') : '';
+    var bdl = '<c:dLbls><c:numFmt formatCode="#,##0" sourceLinked="0"/>' + noLn + '<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900"/></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr><c:showLegendKey val="0"/><c:showVal val="' + (n <= 15 ? 1 : 0) + '"/><c:showCatName val="0"/><c:showSerName val="0"/><c:showPercent val="0"/><c:showBubbleSize val="0"/></c:dLbls>';
+    var bser = '<c:ser><c:idx val="0"/><c:order val="0"/>' + tx + fill(base) + '<c:invertIfNegative val="0"/>' + bdpts + bdl + cat + val + '</c:ser>';
+    plot = '<c:barChart><c:barDir val="' + (horiz ? 'bar' : 'col') + '"/><c:grouping val="clustered"/><c:varyColors val="0"/>' + bser + '<c:gapWidth val="60"/><c:axId val="50010"/><c:axId val="50020"/></c:barChart>'
+      + '<c:catAx><c:axId val="50010"/><c:scaling><c:orientation val="' + (horiz ? 'maxMin' : 'minMax') + '"/></c:scaling><c:delete val="0"/><c:axPos val="' + (horiz ? 'l' : 'b') + '"/><c:numFmt formatCode="General" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="low"/><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900"/></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr><c:crossAx val="50020"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>'
+      + '<c:valAx><c:axId val="50020"/><c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/><c:axPos val="' + (horiz ? 'b' : 'l') + '"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E5E7EB"/></a:solidFill></a:ln></c:spPr></c:majorGridlines><c:numFmt formatCode="#,##0" sourceLinked="0"/><c:majorTickMark val="none"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900"/></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr><c:crossAx val="50010"/><c:crosses val="' + (horiz ? 'max' : 'autoZero') + '"/><c:crossBetween val="between"/></c:valAx>';
+  }
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
+    + '<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+    + '<c:roundedCorners val="0"/><c:chart>'
+    + '<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1300" b="1"/></a:pPr><a:r><a:rPr lang="en-US" sz="1300" b="1"/><a:t>' + bbChXml(spec.title) + '</a:t></a:r></a:p></c:rich></c:tx><c:overlay val="0"/></c:title>'
+    + '<c:autoTitleDeleted val="0"/><c:plotArea><c:layout/>' + plot + '</c:plotArea>' + legend
+    + '<c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>'
+    + '<c:spPr><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill><a:ln w="9525"><a:solidFill><a:srgbClr val="D9D9D9"/></a:solidFill></a:ln></c:spPr>'
+    + '</c:chartSpace>';
+}
+
+// Adds a "Charts" sheet (first) with the chart data + native Excel charts, then downloads.
+// If anything about the chart step fails, the normal workbook is still saved.
+function bbWriteWorkbook(wb, filename, specs){
+  specs = bbChClean(specs);
+  var file = /\.xlsx$/i.test(filename) ? filename : filename + '.xlsx';
+  if (!specs.length || !XLSX.CFB) { XLSX.writeFile(wb, file); return; }
+  var SHEET = 'Charts';
+  try {
+    // 1) Charts sheet with the numbers each chart uses (so the chart stays editable in Excel)
+    var aoa = [], starts = [];
+    specs.forEach(function(s){
+      starts.push(aoa.length + 2);               // 1-based row of the header line
+      aoa.push([s.title]);
+      aoa.push([s.catLabel || 'Name', s.name || 'Amount']);
+      s.cats.forEach(function(c, i){ aoa.push([String(c), bbChNum(s.vals[i])]); });
+      aoa.push([]);
+    });
+    var ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{ wch: 26 }, { wch: 14 }];
+    var names = wb.SheetNames.slice();
+    if (names.indexOf(SHEET) >= 0) { SHEET = 'Charts_'; }
+    XLSX.utils.book_append_sheet(wb, ws, SHEET);
+    wb.SheetNames = [SHEET].concat(names);       // Charts opens first
+    var ab = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+
+    // 2) Inject drawing + chart parts into the zip
+    var CFB = XLSX.CFB, cfb = CFB.read(new Uint8Array(ab), { type: 'array' });
+    var enc = function(s){ return new TextEncoder().encode(s); };
+    var dec = function(e){ return new TextDecoder().decode(e.content instanceof Uint8Array ? e.content : new Uint8Array(e.content)); };
+    var wbXml = dec(CFB.find(cfb, '/xl/workbook.xml')), wbRels = dec(CFB.find(cfb, '/xl/_rels/workbook.xml.rels'));
+    var m = wbXml.match(new RegExp('<sheet [^>]*name="' + SHEET + '"[^>]*r:id="([^"]+)"'));
+    var rid = m && m[1];
+    var tm = rid && wbRels.match(new RegExp('<Relationship [^>]*Id="' + rid + '"[^>]*Target="([^"]+)"'))
+           || rid && wbRels.match(new RegExp('<Relationship [^>]*Target="([^"]+)"[^>]*Id="' + rid + '"'));
+    if (!tm) throw new Error('chart sheet not found');
+    var sheetPath = '/xl/' + tm[1].replace(/^\/?xl\//, '').replace(/^\//, '');
+    var sheetFile = sheetPath.split('/').pop();
+    var relsPath = '/xl/worksheets/_rels/' + sheetFile + '.rels';
+
+    var anchors = '', dRels = '', ct = dec(CFB.find(cfb, '/[Content_Types].xml')), ctAdd = '';
+    specs.forEach(function(s, i){
+      var r0 = starts[i];                         // header row holding the series name
+      CFB.utils.cfb_add(cfb, '/xl/charts/chart' + (i + 1) + '.xml', enc(bbChartPartXml(s, SHEET, r0)));
+      var top = i * 20 + 1;
+      anchors += '<xdr:twoCellAnchor editAs="oneCell"><xdr:from><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' + top + '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>'
+        + '<xdr:to><xdr:col>12</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' + (top + 18) + '</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>'
+        + '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="' + (i + 2) + '" name="Chart ' + (i + 1) + '"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>'
+        + '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart">'
+        + '<c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId' + (i + 1) + '"/>'
+        + '</a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>';
+      dRels += '<Relationship Id="rId' + (i + 1) + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart' + (i + 1) + '.xml"/>';
+      ctAdd += '<Override PartName="/xl/charts/chart' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>';
+    });
+    CFB.utils.cfb_add(cfb, '/xl/drawings/drawing1.xml', enc('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' + anchors + '</xdr:wsDr>'));
+    CFB.utils.cfb_add(cfb, '/xl/drawings/_rels/drawing1.xml.rels', enc('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + dRels + '</Relationships>'));
+    ctAdd += '<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>';
+    var ctE = CFB.find(cfb, '/[Content_Types].xml'); ctE.content = enc(ct.replace('</Types>', ctAdd + '</Types>')); ctE.size = ctE.content.length;
+
+    var shE = CFB.find(cfb, sheetPath), shXml = dec(shE);
+    var drawTag = '<drawing r:id="rIdBBdraw"/>';
+    if (/<legacyDrawing|<tableParts|<extLst/.test(shXml)) shXml = shXml.replace(/(<legacyDrawing|<tableParts|<extLst)/, drawTag + '$1');
+    else shXml = shXml.replace('</worksheet>', drawTag + '</worksheet>');
+    if (shXml.indexOf('xmlns:r=') < 0) shXml = shXml.replace('<worksheet ', '<worksheet xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ');
+    shE.content = enc(shXml); shE.size = shE.content.length;
+    var relE = CFB.find(cfb, relsPath), rel = '<Relationship Id="rIdBBdraw" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>';
+    if (relE) { relE.content = enc(dec(relE).replace('</Relationships>', rel + '</Relationships>')); relE.size = relE.content.length; }
+    else CFB.utils.cfb_add(cfb, relsPath, enc('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rel + '</Relationships>'));
+
+    var out = CFB.write(cfb, { type: 'array', fileType: 'zip' });
+    var blob = new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file;
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  } catch (e) {
+    try { console.warn('chart export fallback', e); } catch (_) {}
+    var i2 = wb.SheetNames.indexOf(SHEET);
+    if (i2 >= 0) { wb.SheetNames.splice(i2, 1); delete wb.Sheets[SHEET]; }
+    XLSX.writeFile(wb, file);
+  }
+}
+
+// ── PDF: inline SVG charts ──
+function bbChartSvg(spec){
+  var perPt = !!(spec.colors && spec.colors.length > 1 && spec.colors.length === spec.cats.length);
+  var one = '#' + ((!perPt && spec.colors && spec.colors[0]) || (spec.type === 'bar' ? 'F97316' : '2563EB'));
+  var W = 380, H = 230, col = function(i){ return '#' + ((spec.colors && spec.colors[i]) || BB_CH_COLORS[i % BB_CH_COLORS.length]); };
+  var e = function(s){ return bbChXml(s); };
+  var fmtK = function(v){ v = Number(v) || 0; var a = Math.abs(v); return (v < 0 ? '-' : '') + (a >= 1e7 ? (a / 1e7).toFixed(1) + 'Cr' : a >= 1e5 ? (a / 1e5).toFixed(1) + 'L' : a >= 1e3 ? (a / 1e3).toFixed(1) + 'k' : String(Math.round(a))); };
+  var out = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:' + W + 'px;font-family:Arial,sans-serif">';
+  out += '<text x="' + (W / 2) + '" y="16" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1A2B3C">' + e(spec.title) + '</text>';
+  var n = spec.cats.length;
+  if (spec.type === 'pie' || spec.type === 'donut') {
+    var tot = spec.vals.reduce(function(s, v){ return s + Math.max(0, Number(v) || 0); }, 0) || 1;
+    var cx = 105, cy = 125, R = 82, r = spec.type === 'donut' ? 46 : 0, ang = -Math.PI / 2;
+    spec.vals.forEach(function(v, i){
+      v = Math.max(0, Number(v) || 0); if (!v) return;
+      var a2 = ang + v / tot * Math.PI * 2, big = (a2 - ang) > Math.PI ? 1 : 0;
+      var p = function(rr, a){ return (cx + rr * Math.cos(a)).toFixed(1) + ' ' + (cy + rr * Math.sin(a)).toFixed(1); };
+      if (v / tot > 0.9999) out += '<circle cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="' + col(i) + '"/>';
+      else out += '<path d="M' + p(R, ang) + ' A' + R + ' ' + R + ' 0 ' + big + ' 1 ' + p(R, a2) + ' L' + (r ? p(r, a2) + ' A' + r + ' ' + r + ' 0 ' + big + ' 0 ' + p(r, ang) : cx + ' ' + cy) + 'Z" fill="' + col(i) + '" stroke="#fff" stroke-width="1.5"/>';
+      var pct = v / tot * 100;
+      if (pct >= 6) { var mid = (ang + a2) / 2, lr = r ? (R + r) / 2 : R * 0.62; out += '<text x="' + (cx + lr * Math.cos(mid)).toFixed(1) + '" y="' + (cy + lr * Math.sin(mid) + 4).toFixed(1) + '" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">' + Math.round(pct) + '%</text>'; }
+      ang = a2;
+    });
+    if (r) out += '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="#fff"/>';
+    var shown = Math.min(n, 9);
+    for (var i = 0; i < shown; i++) {
+      var y = 52 + i * 19;
+      out += '<rect x="208" y="' + (y - 9) + '" width="11" height="11" rx="2" fill="' + col(i) + '"/>'
+        + '<text x="224" y="' + y + '" font-size="10" fill="#334155">' + e(String(spec.cats[i]).slice(0, 18)) + '</text>'
+        + '<text x="' + (W - 4) + '" y="' + y + '" font-size="10" font-weight="700" text-anchor="end" fill="#0f172a">' + fmtK(spec.vals[i]) + '</text>';
+    }
+  } else if (spec.type === 'bar') {
+    var mx = Math.max.apply(null, spec.vals.map(function(v){ return Math.abs(Number(v) || 0); })) || 1;
+    var rowH = Math.min(22, (H - 30) / n), lx = 112, bw = W - lx - 46;
+    spec.cats.forEach(function(c, i){
+      var v = Number(spec.vals[i]) || 0, y = 28 + i * rowH, w = Math.max(1, Math.abs(v) / mx * bw);
+      out += '<text x="' + (lx - 5) + '" y="' + (y + rowH * 0.62) + '" font-size="9.5" text-anchor="end" fill="#334155">' + e(String(c).slice(0, 18)) + '</text>'
+        + '<rect x="' + lx + '" y="' + (y + 2) + '" width="' + w.toFixed(1) + '" height="' + (rowH - 5).toFixed(1) + '" rx="3" fill="' + (perPt ? col(i) : one) + '"/>'
+        + '<text x="' + (lx + w + 4).toFixed(1) + '" y="' + (y + rowH * 0.62) + '" font-size="9.5" font-weight="700" fill="#0f172a">' + fmtK(v) + '</text>';
+    });
+  } else {
+    var vals = spec.vals.map(function(v){ return Number(v) || 0; });
+    var max = Math.max.apply(null, vals.concat([0])), min = Math.min.apply(null, vals.concat([0])), span = (max - min) || 1;
+    var px = 34, py = 28, pw = W - px - 8, ph = H - py - 34, zeroY = py + ph * (max / span);
+    out += '<line x1="' + px + '" y1="' + zeroY.toFixed(1) + '" x2="' + (W - 8) + '" y2="' + zeroY.toFixed(1) + '" stroke="#CBD5E1"/>';
+    [max, max / 2].forEach(function(g){ if (g <= 0) return; var gy = py + ph * ((max - g) / span); out += '<line x1="' + px + '" y1="' + gy.toFixed(1) + '" x2="' + (W - 8) + '" y2="' + gy.toFixed(1) + '" stroke="#EEF2F7"/><text x="' + (px - 3) + '" y="' + (gy + 3).toFixed(1) + '" font-size="8.5" text-anchor="end" fill="#94A3B8">' + fmtK(g) + '</text>'; });
+    var slot = pw / n, bw2 = Math.max(2, slot * 0.68), every = Math.ceil(n / 12);
+    vals.forEach(function(v, i){
+      var x = px + i * slot + (slot - bw2) / 2, h = Math.abs(v) / span * ph, y = v >= 0 ? zeroY - h : zeroY;
+      out += '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + bw2.toFixed(1) + '" height="' + Math.max(0.5, h).toFixed(1) + '" rx="2" fill="' + (perPt ? col(i) : one) + '"/>';
+      if (n <= 8) out += '<text x="' + (x + bw2 / 2).toFixed(1) + '" y="' + (v >= 0 ? y - 3 : y + h + 10).toFixed(1) + '" font-size="9" font-weight="700" text-anchor="middle" fill="#0f172a">' + fmtK(v) + '</text>';
+      if (i % every === 0) out += '<text x="' + (x + bw2 / 2).toFixed(1) + '" y="' + (H - 18) + '" font-size="8.5" text-anchor="middle" fill="#64748B">' + e(String(spec.cats[i]).slice(0, 10)) + '</text>';
+    });
+  }
+  return out + '</svg>';
+}
+function bbChartsPdfHtml(specs){
+  specs = bbChClean(specs);
+  if (!specs.length) return '';
+  return '<div class="ps"><div class="pst">📊 Charts</div><div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between">'
+    + specs.map(function(s){ return '<div style="flex:1 1 300px;max-width:49%;border:1px solid #E2E8F5;border-radius:8px;padding:6px;page-break-inside:avoid;break-inside:avoid">' + bbChartSvg(s) + '</div>'; }).join('')
+    + '</div></div>';
+}
+
+// ═════════ REPORT LAYOUTS (Settings → 📊 Report Settings) — A Clean Cards · B Tabs · C Owner Snapshot ═════════
+function bbRs(n){ n = Number(n) || 0; return (n < 0 ? '-₹' : '₹') + Math.round(Math.abs(n)).toLocaleString('en-IN'); }
+function bbQtyTxt(q){ q = Math.round((Number(q) || 0) * 100) / 100; return String(q); }
+// Item-wise totals for a set of orders: qty sold + ₹ amount (rate × qty). Sorted by qty (as before).
+function bbTopItems(orders, n, byAmount){
+  var m = {};
+  (orders || []).forEach(function(o){ (o.items || []).forEach(function(i){
+    var k = i.name || '—'; if (!m[k]) m[k] = { name: k, qty: 0, amt: 0 };
+    m[k].qty += Number(i.qty) || 0; m[k].amt += (Number(i.price) || 0) * (Number(i.qty) || 0);
+  }); });
+  var arr = Object.keys(m).map(function(k){ return m[k]; });
+  arr.sort(byAmount ? function(a, b){ return b.amt - a.amt; } : function(a, b){ return b.qty - a.qty || b.amt - a.amt; });
+  return n ? arr.slice(0, n) : arr;
+}
+var BB_REPORT_LAYOUTS = [
+  { id: 'A', name: 'A · Clean Cards', desc: 'Ek line mein period, bada Sales card, report ke icon tiles' },
+  { id: 'B', name: 'B · Tabs + Dropdown', desc: 'Report upar tabs mein, period ek button mein' },
+  { id: 'C', name: 'C · Owner Snapshot', desc: 'Pehle poori summary, phir report par tap karke detail' }
+];
+function bbReportLayout(){
+  var t = db.settings && db.settings.reportLayout;
+  return (t === 'A' || t === 'B' || t === 'C') ? t : 'A';
+}
+function bbRenderReportLayoutPicker(){
+  var box = document.getElementById('report-layout-grid'); if (!box) return;
+  var cur = bbReportLayout();
+  var mini = {
+    A: '<i style="height:9px;background:#CBD5E1"></i><i style="height:20px;background:linear-gradient(135deg,#2563EB,#4F46E5)"></i><div style="display:flex;gap:3px"><i style="flex:1;height:13px;background:#fff"></i><i style="flex:1;height:13px;background:#fff"></i><i style="flex:1;height:13px;background:#fff"></i><i style="flex:1;height:13px;background:#fff"></i></div>',
+    B: '<div style="display:flex;gap:5px"><i style="width:22px;height:6px;background:#EA580C"></i><i style="width:22px;height:6px;background:#CBD5E1"></i><i style="width:22px;height:6px;background:#CBD5E1"></i></div><i style="width:40px;height:10px;background:#fff;border:1px solid #CBD5E1"></i><div style="display:flex;gap:3px"><i style="flex:1;height:22px;background:#fff"></i><i style="flex:1;height:22px;background:#fff"></i></div>',
+    C: '<i style="height:30px;background:linear-gradient(160deg,#0F172A,#1E3A8A)"></i><i style="height:7px;background:#fff"></i><i style="height:7px;background:#fff"></i>'
+  };
+  box.innerHTML = BB_REPORT_LAYOUTS.map(function(t){
+    return '<div class="rpl-opt' + (t.id === cur ? ' sel' : '') + '" onclick="bbSetReportLayout(\'' + t.id + '\')"><div class="rpl-mini">' + mini[t.id] + '</div>'
+      + '<div class="h">' + (t.id === cur ? '✓ ' : '') + t.name + '</div><div class="d">' + t.desc + '</div></div>';
+  }).join('');
+}
+function bbSetReportLayout(id){
+  if (!db.settings) db.settings = {};
+  db.settings.reportLayout = id;
+  save();
+  bbRenderReportLayoutPicker();
+  bbRepCView = 'summary';
+  var t = BB_REPORT_LAYOUTS.find(function(x){ return x.id === id; });
+  toast('📊 Report design: ' + (t ? t.name : id), '#00A878');
+}
+
+var BB_REP_TYPES = [
+  { id: 'sales', icon: '💰', short: 'Sales', name: 'Sales Report', bg: '#DBEAFE' },
+  { id: 'expense', icon: '💸', short: 'Expense', name: 'Expense Report', bg: '#FFEDD5' },
+  { id: 'purchase', icon: '🛒', short: 'Purchase', name: 'Purchase Report', bg: '#F3E8FF' },
+  { id: 'gst', icon: '📋', short: 'GST', name: 'GST Report', bg: '#DCFCE7' },
+  { id: 'profit', icon: '📈', short: 'Profit', name: 'Profitability', bg: '#FEF9C3' }
+];
+var BB_REP_PERIODS = [['today', 'Today'], ['week', 'This Week'], ['month', 'This Month'], ['all', 'All Time'], ['range', '📆 Date Range…']];
+var bbRepCView = 'summary';   // Layout C: 'summary' | 'detail' | 'orders'
+
+function bbLocalDayKey(d){ var x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); }
+function bbIsSingleDayPeriod(){ return repTab === 'today' || (repTab === 'range' && repDateRange && repDateRange.from === repDateRange.to); }
+// Buckets values by hour (single day) or by date. Returns {cats, vals} in time order.
+function bbTrendBuckets(list, dateOf, valOf){
+  var single = bbIsSingleDayPeriod(), m = {};
+  list.forEach(function(x){
+    var d = new Date(dateOf(x)); if (isNaN(d)) return;
+    var k = single ? String(d.getHours()).padStart(2, '0') : bbLocalDayKey(d);
+    m[k] = (m[k] || 0) + (Number(valOf(x)) || 0);
+  });
+  var keys = Object.keys(m).sort();
+  var MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return {
+    single: single,
+    cats: keys.map(function(k){
+      if (single) { var h = Number(k); return (h % 12 || 12) + (h < 12 ? 'am' : 'pm'); }
+      var p = k.split('-'); return p[2] + ' ' + MON[Number(p[1]) - 1];
+    }),
+    vals: keys.map(function(k){ return Math.round(m[k] * 100) / 100; })
+  };
+}
+function bbPaySplitAmounts(orders){
+  var a = { cash: 0, card: 0, other: 0, pending: 0 };
+  try { getPaymentSplitEntries(orders).forEach(function(e){ var k = a.hasOwnProperty(e.mode) ? e.mode : 'other'; a[k] += Number(e.amount) || 0; }); }
+  catch (e) { (orders || []).forEach(function(o){ var k = a.hasOwnProperty(o.payment) ? o.payment : 'pending'; a[k] += Number(o.total) || 0; }); }
+  return a;
+}
+function bbRepSum(){
+  var orders = getPeriodOrders(), exps = getPeriodExpenses(), purs = getPeriodPurchases();
+  var sales = orders.reduce(function(s, o){ return s + (Number(o.total) || 0); }, 0);
+  var tax = orders.reduce(function(s, o){ return s + (Number(o.tax) || 0); }, 0);
+  var exp = exps.reduce(function(s, e){ return s + (Number(e.amount) || 0); }, 0);
+  var pur = purs.reduce(function(s, p){ return s + (Number(p.total) || 0); }, 0);
+  var pay = bbPaySplitAmounts(orders), paid = pay.cash + pay.card + pay.other;
+  var vendors = {}; purs.forEach(function(p){ vendors[p.supplier || 'Unknown'] = 1; });
+  return { orders: orders, bills: orders.length, sales: sales, tax: tax, exp: exp, expN: exps.length, pur: pur, vendors: Object.keys(vendors).length,
+    profit: sales - pur - exp, avg: orders.length ? sales / orders.length : 0, top: bbTopItems(orders, 1)[0] || null,
+    cashPct: paid ? Math.round(pay.cash / paid * 100) : 0, upiPct: paid ? Math.round(pay.other / paid * 100) : 0 };
+}
+function bbRepPeriodShort(){ var l = getPeriodLabel(); return l === 'This Week' ? 'Last 7 days' : l; }
+
+function bbRepOpenPeriod(){
+  document.getElementById('modal-body').innerHTML = '<div class="modal-title">📅 Period chunein</div>'
+    + BB_REP_PERIODS.map(function(p){
+      var on = repTab === p[0];
+      return '<button class="rpx-opt' + (on ? ' on' : '') + '" onclick="bbRepPickPeriod(\'' + p[0] + '\')"><span>' + p[1] + '</span><span>' + (on ? '✓' : (p[0] === 'range' ? '›' : '')) + '</span></button>';
+    }).join('')
+    + '<div style="font-size:0.7rem;color:#9CA3AF;margin-top:8px">Kisi bhi mahine ki report: Date Range mein 1 se aakhri tarikh chunein.</div>';
+  openModal();
+}
+function bbRepPickPeriod(t){
+  closeModal();
+  setRepTab(t);
+  if (t === 'range') setTimeout(function(){ var el = document.getElementById('rep-range-from'); if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }, 120);
+}
+function bbRepOpenExport(){
+  var t = BB_REP_TYPES.find(function(x){ return x.id === reportType; }) || BB_REP_TYPES[0];
+  var fn = { sales: 'Sales', expense: 'Expense', purchase: 'Purchase', gst: 'GST', profit: 'Profit' }[t.id];
+  document.getElementById('modal-body').innerHTML = '<div class="modal-title">⬇ Export · ' + t.name + '</div>'
+    + '<div style="font-size:0.75rem;color:#6B7A99;margin-bottom:8px">📅 ' + esc(getPeriodLabel()) + ' · charts ke saath</div>'
+    + '<button class="rpx-opt" onclick="closeModal();if(checkFeatureAccess(\'pdf_reports\'))window[\'export' + fn + 'Excel\']()"><span>📊 Excel</span><span>›</span></button>'
+    + '<button class="rpx-opt" onclick="closeModal();if(checkFeatureAccess(\'pdf_reports\'))window[\'export' + fn + 'PDF\']()"><span>📄 PDF</span><span>›</span></button>';
+  openModal();
+}
+function bbRepOpenC(type){
+  if (type === 'orders') { bbRepCView = 'orders'; renderReports(); }
+  else { bbRepCView = 'detail'; setReportType(type); }
+  try { document.getElementById('page-reports').scrollIntoView({ block: 'start' }); window.scrollTo(0, 0); } catch (e) {}
+}
+function bbRepCBack(){ bbRepCView = 'summary'; renderReports(); }
+
+function bbSparkSvg(vals){
+  if (!vals || vals.length < 2) return '';
+  var mx = Math.max.apply(null, vals), mn = Math.min.apply(null, vals.concat([0])), sp = (mx - mn) || 1, W = 300, H = 42;
+  var pts = vals.map(function(v, i){ return (i / (vals.length - 1) * W).toFixed(1) + ' ' + (H - 4 - (v - mn) / sp * (H - 8)).toFixed(1); });
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="none" style="width:100%;height:42px;margin-top:8px;display:block">'
+    + '<path d="M' + pts.join(' L') + ' L' + W + ' ' + H + ' L0 ' + H + 'Z" fill="rgba(96,165,250,.18)"/>'
+    + '<path d="M' + pts.join(' L') + '" fill="none" stroke="#60A5FA" stroke-width="2.5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>';
+}
+
+function bbRenderReportShell(){
+  var top = document.getElementById('rep-shell-top'), mid = document.getElementById('rep-shell-mid');
+  if (!top || !mid) return;
+  var L = bbReportLayout();
+  var detail = document.getElementById('rep-detail-wrap'), ordCard = document.getElementById('rep-orders-card');
+  var rp = document.getElementById('rep-range-picker');
+  if (rp) rp.style.display = repTab === 'range' ? '' : 'none';
+  if (L !== 'C') bbRepCView = 'summary';
+  var showDetail = !(L === 'C' && bbRepCView !== 'detail'), showOrders = !(L === 'C' && bbRepCView !== 'orders');
+  if (detail) detail.style.display = showDetail ? '' : 'none';
+  if (ordCard) ordCard.style.display = showOrders ? '' : 'none';
+  var pLabel = esc(bbRepPeriodShort());
+
+  if (L === 'A') {
+    var segs = [['today', 'Today'], ['week', 'Week'], ['month', 'Month'], ['all', 'All'], ['range', '📆 Range']];
+    top.innerHTML = '<div class="rpx-seg">' + segs.map(function(p){ return '<button class="' + (repTab === p[0] ? 'on' : '') + '" onclick="setRepTab(\'' + p[0] + '\')">' + p[1] + '</button>'; }).join('') + '</div>';
+    var S = bbRepSum();
+    mid.innerHTML = '<div class="rpx-hero"><div class="k">Total Sales · ' + pLabel + '</div><div class="v">' + bbRs(S.sales) + '</div>'
+      + '<span class="rpx-chip">' + S.bills + ' bills</span><span class="rpx-chip">Avg ' + bbRs(S.avg) + '</span></div>'
+      + '<div class="rpx-k3"><div class="rpx-kp"><div class="k">Expense</div><div class="v">' + bbRs(S.exp) + '</div></div>'
+      + '<div class="rpx-kp"><div class="k">Purchase</div><div class="v">' + bbRs(S.pur) + '</div></div>'
+      + '<div class="rpx-kp"><div class="k">Profit</div><div class="v" style="color:' + (S.profit >= 0 ? '#16A34A' : '#DC2626') + '">' + bbRs(S.profit) + '</div></div></div>'
+      + '<div class="rpx-sec">Report chunein</div><div class="rpx-tiles">'
+      + BB_REP_TYPES.map(function(t){ return '<button class="rpx-tile' + (reportType === t.id ? ' on' : '') + '" onclick="setReportType(\'' + t.id + '\')"><span class="i">' + t.icon + '</span>' + t.short + '</button>'; }).join('')
+      + '</div>';
+  } else if (L === 'B') {
+    top.innerHTML = '<div class="rpx-utabs">' + BB_REP_TYPES.map(function(t){ return '<button class="' + (reportType === t.id ? 'on' : '') + '" onclick="setReportType(\'' + t.id + '\')">' + t.icon + ' ' + t.short + '</button>'; }).join('') + '</div>'
+      + '<div class="rpx-prow"><button class="rpx-dd" onclick="bbRepOpenPeriod()">📅 ' + pLabel + ' ▾</button><button class="rpx-ex" onclick="bbRepOpenExport()">⬇ Export</button></div>';
+    mid.innerHTML = '';
+  } else {
+    var pill = '<button class="rpx-pill" onclick="bbRepOpenPeriod()">📅 ' + pLabel + ' ▾</button>';
+    if (bbRepCView === 'summary') {
+      var S2 = bbRepSum();
+      var tr = bbTrendBuckets(S2.orders, function(o){ return o.date; }, function(o){ return o.total; });
+      top.innerHTML = '<div class="rpx-snap"><div class="top"><div class="sm">Total Sales</div>' + pill + '</div>'
+        + '<div class="big">' + bbRs(S2.sales) + '</div><div class="sm">' + S2.bills + ' bills</div>'
+        + bbSparkSvg(tr.vals)
+        + (S2.top ? '<div class="rpx-topitem">🏆 Top item: <b>' + esc(S2.top.name) + ' · ' + bbQtyTxt(S2.top.qty) + ' pcs</b></div>' : '')
+        + '<div class="rpx-m3"><div><span>Profit</span><b style="color:' + (S2.profit >= 0 ? '#4ADE80' : '#FCA5A5') + '">' + bbRs(S2.profit) + '</b></div>'
+        + '<div><span>Avg bill</span><b>' + bbRs(S2.avg) + '</b></div><div><span>Cash / UPI</span><b>' + S2.cashPct + ' / ' + S2.upiPct + '%</b></div></div></div>';
+      var amt = { sales: S2.sales, expense: S2.exp, purchase: S2.pur, gst: S2.tax, profit: S2.profit };
+      var sub = { sales: S2.bills + ' bills · Top items, payment split', expense: S2.expN + ' entries · Category-wise', purchase: S2.vendors + ' vendors · Vendor-wise', gst: 'Bill-wise, rate-wise', profit: 'Sales − Purchase − Expense' };
+      mid.innerHTML = '<div class="rpx-list">' + BB_REP_TYPES.map(function(t){
+        return '<button class="rpx-li" onclick="bbRepOpenC(\'' + t.id + '\')"><span class="rpx-ic" style="background:' + t.bg + '">' + t.icon + '</span>'
+          + '<span class="t"><b>' + t.name + '</b><span>' + sub[t.id] + '</span></span>'
+          + '<span class="a"' + (t.id === 'profit' ? ' style="color:' + (amt.profit >= 0 ? '#16A34A' : '#DC2626') + '"' : '') + '>' + bbRs(amt[t.id]) + '</span><span class="c">›</span></button>';
+      }).join('')
+        + '<button class="rpx-li" onclick="bbRepOpenC(\'orders\')"><span class="rpx-ic" style="background:#F1F5F9">🧾</span><span class="t"><b>Order History</b><span>Excel / PDF download</span></span><span class="c">›</span></button></div>';
+    } else {
+      var tt = bbRepCView === 'orders' ? { icon: '🧾', name: 'Order History' } : (BB_REP_TYPES.find(function(x){ return x.id === reportType; }) || BB_REP_TYPES[0]);
+      top.innerHTML = '<div class="rpx-dh"><button class="bk" onclick="bbRepCBack()">←</button><b>' + tt.icon + ' ' + tt.name + '</b>' + pill.replace('rpx-pill', 'rpx-dd') + '</div>';
+      mid.innerHTML = '';
+    }
+  }
+}
+
+// ── Which charts each report's Excel / PDF gets (picked automatically) ──
+function bbReportChartSpecs(type){
+  try {
+    var orders = (type === 'expense' || type === 'purchase') ? [] : getPeriodOrders();
+    var specs = [];
+    var trendTitle = function(what){ return (bbIsSingleDayPeriod() ? 'Hour-wise ' : 'Day-wise ') + what; };
+    if (type === 'sales' || type === 'orders') {
+      var pay = bbPaySplitAmounts(orders);
+      specs.push({ type: 'donut', title: 'Payment Mode (₹)', catLabel: 'Mode', cats: ['Cash', 'Card', 'UPI / QR', 'Pending'], vals: [pay.cash, pay.card, pay.other, pay.pending], colors: ['16A34A', '7C3AED', '2563EB', 'F97316'] });
+      var tr = bbTrendBuckets(orders, function(o){ return o.date; }, function(o){ return o.total; });
+      if (tr.cats.length > 1) specs.push({ type: 'col', title: trendTitle('Sales (₹)'), catLabel: tr.single ? 'Hour' : 'Date', cats: tr.cats, vals: tr.vals });
+      if (type === 'sales') {
+        var ti = bbTopItems(orders, 10, true);
+        if (ti.length) specs.push({ type: 'bar', title: 'Top Selling Items (₹)', catLabel: 'Item', cats: ti.map(function(x){ return x.name; }), vals: ti.map(function(x){ return Math.round(x.amt * 100) / 100; }) });
+      } else {
+        var tc = bbTrendBuckets(orders, function(o){ return o.date; }, function(){ return 1; });
+        if (tc.cats.length > 1) specs.push({ type: 'col', title: trendTitle('Bills (count)'), catLabel: tc.single ? 'Hour' : 'Date', name: 'Bills', cats: tc.cats, vals: tc.vals, colors: null });
+      }
+    } else if (type === 'expense') {
+      var ex = getPeriodExpenses(), byCat = {};
+      ex.forEach(function(e){ var c = e.category || 'Other'; byCat[c] = (byCat[c] || 0) + (Number(e.amount) || 0); });
+      var cats = Object.keys(byCat).sort(function(a, b){ return byCat[b] - byCat[a]; });
+      specs.push({ type: 'pie', title: 'Expense by Category (₹)', catLabel: 'Category', cats: cats, vals: cats.map(function(c){ return byCat[c]; }) });
+      var te = bbTrendBuckets(ex, function(e){ return e.date; }, function(e){ return e.amount; });
+      if (te.cats.length > 1) specs.push({ type: 'col', title: trendTitle('Expense (₹)'), catLabel: 'Date', cats: te.cats, vals: te.vals, colors: null });
+    } else if (type === 'purchase') {
+      var pu = getPeriodPurchases(), byV = {}, paid = 0, tot = 0;
+      pu.forEach(function(p){
+        var v = p.supplier || 'Unknown', t = Number(p.total) || 0, pd = p.paidAmount !== undefined ? Number(p.paidAmount) || 0 : (p.status === 'paid' ? t : 0);
+        byV[v] = (byV[v] || 0) + t; tot += t; paid += Math.min(pd, t);
+      });
+      var vs = Object.keys(byV).sort(function(a, b){ return byV[b] - byV[a]; }).slice(0, 10);
+      specs.push({ type: 'bar', title: 'Vendor-wise Purchase (₹)', catLabel: 'Vendor', cats: vs, vals: vs.map(function(v){ return byV[v]; }) });
+      specs.push({ type: 'donut', title: 'Paid vs Pending (₹)', catLabel: 'Status', cats: ['Paid', 'Pending'], vals: [paid, Math.max(0, tot - paid)], colors: ['16A34A', 'F97316'] });
+    } else if (type === 'gst') {
+      var rows = bbGstTxnRows(orders), T = bbGstTxnTotals(rows), bySlab = {};
+      rows.forEach(function(r){ var k = r.rate + '%'; bySlab[k] = (bySlab[k] || 0) + r.gst; });
+      var parts = [['CGST', T.cgst, '2563EB'], ['SGST', T.sgst, '7C3AED'], ['IGST', T.igst, 'F97316']].filter(function(x){ return x[1] > 0; });
+      if (parts.length) specs.push({ type: 'donut', title: 'GST Breakup (₹)', catLabel: 'Tax', cats: parts.map(function(x){ return x[0]; }), vals: parts.map(function(x){ return x[1]; }), colors: parts.map(function(x){ return x[2]; }) });
+      var sl = Object.keys(bySlab).filter(function(k){ return bySlab[k] > 0; }).sort(function(a, b){ return parseFloat(a) - parseFloat(b); });
+      if (sl.length > 1) specs.push({ type: 'col', title: 'GST by Rate Slab (₹)', catLabel: 'Rate', cats: sl, vals: sl.map(function(k){ return bySlab[k]; }), colors: null });
+      var tg = bbTrendBuckets(orders, function(o){ return o.date; }, function(o){ return o.tax; });
+      if (tg.cats.length > 1) specs.push({ type: 'col', title: trendTitle('GST (₹)'), catLabel: 'Date', cats: tg.cats, vals: tg.vals, colors: ['7C3AED'] });
+    } else if (type === 'profit') {
+      var rev = orders.reduce(function(s, o){ return s + (Number(o.total) || 0); }, 0);
+      var exT = getPeriodExpenses().reduce(function(s, e){ return s + (Number(e.amount) || 0); }, 0);
+      var puT = getPeriodPurchases().reduce(function(s, p){ return s + (Number(p.total) || 0); }, 0);
+      var net = rev - puT - exT;
+      specs.push({ type: 'col', title: 'Profit & Loss (₹)', catLabel: 'Head', cats: ['Revenue', 'Purchases', 'Expenses', 'Net Profit'], vals: [rev, -puT, -exT, net], colors: ['2563EB', 'DC2626', 'F97316', net >= 0 ? '16A34A' : 'DC2626'] });
+      if (rev > 0 && net > 0) specs.push({ type: 'pie', title: 'Revenue kahan gaya (₹)', catLabel: 'Head', cats: ['Purchases', 'Expenses', 'Net Profit'], vals: [puT, exT, net], colors: ['DC2626', 'F97316', '16A34A'] });
+    }
+    // single-colour columns: drop the per-point colour list unless it was meant per point
+    specs.forEach(function(s){ if (s.colors === null) delete s.colors; });
+    return specs;
+  } catch (e) { try { console.warn('chart specs', e); } catch (_) {} return []; }
+}
+
 // ── ORDER HISTORY EXPORT (Item 10: replaces on-page order table) ──
 function exportOrdersExcel(){
   if(!checkFeatureAccess('pdf_reports')) return;
@@ -11757,7 +12262,7 @@ function exportOrdersExcel(){
   var rows = orders.map(function(o){
     return [displayBillNo(o), fmtDate(o.date), fmtTime(o.date), o.items.length, o.subtotal, o.tax, o.discount, o.total, o.payment, o.tableName||'Takeaway'];
   });
-  exportToExcel('Order_History_'+getPeriodLabel().replace(/\s/g,'_'), 'Orders', headers, rows);
+  exportToExcel('Order_History_'+getPeriodLabel().replace(/\s/g,'_'), 'Orders', headers, rows, bbReportChartSpecs('orders'));
 }
 
 function exportOrdersPDF(){
@@ -11766,7 +12271,7 @@ function exportOrdersPDF(){
   var rows = orders.map(function(o){
     return '<tr><td>'+displayBillNo(o)+'</td><td>'+fmtDate(o.date)+' '+fmtTime(o.date)+'</td><td>'+o.items.length+'</td><td>'+o.payment+'</td><td>'+fmt(o.total)+'</td></tr>';
   }).join('');
-  var html = '<div class="ps"><div class="pst">Order History — '+orders.length+' orders</div><table><tr><th>Order#</th><th>Date/Time</th><th>Items</th><th>Payment</th><th>Total</th></tr>'+rows+'</table></div>';
+  var html = bbChartsPdfHtml(bbReportChartSpecs('orders')) + '<div class="ps"><div class="pst">Order History — '+orders.length+' orders</div><table><tr><th>Order#</th><th>Date/Time</th><th>Items</th><th>Payment</th><th>Total</th></tr>'+rows+'</table></div>';
   openPDF('Order History - '+getPeriodLabel(), html);
 }
 
@@ -15522,14 +16027,15 @@ function ensureXLSXLib(cb) {
 }
 
 // Generic Excel exporter — headers: array of column names, rows: array of arrays
-function exportToExcel(filename, sheetName, headers, rows) {
+function exportToExcel(filename, sheetName, headers, rows, charts) {
   ensureXLSXLib(function() {
     try {
       var wsData = [headers].concat(rows);
       var ws = XLSX.utils.aoa_to_sheet(wsData);
       var wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, sheetName || 'Report');
-      XLSX.writeFile(wb, filename + '.xlsx');
+      if (charts && charts.length && typeof bbWriteWorkbook === 'function') bbWriteWorkbook(wb, filename + '.xlsx', charts);
+      else XLSX.writeFile(wb, filename + '.xlsx');
       toast('✅ Excel file download ho gayi!', '#00A878');
     } catch (e) {
       toast('Excel export mein error: ' + e.message, '#FF6B35');
