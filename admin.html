@@ -760,6 +760,9 @@ body{font-family:'Segoe UI',sans-serif;background:#0A0F1A;color:#fff;min-height:
   </div>
 </div>
 
+<div class="modal-bg" id="modal-login-reset">
+  <div class="modal-box" id="modal-login-reset-body"></div>
+</div>
 <div class="modal-bg" id="modal-data-reset" data-sticky="1">
   <div class="modal-box" id="modal-data-reset-body"></div>
 </div>
@@ -2052,13 +2055,84 @@ function saveAdminAiKeys() {
 }
 
 // Reset straight from the Clients list (no need to open Menu Upload first).
+// Opens a list of the client's login accounts (Owner / Cashier / Kitchen /
+// Order Manager) so ONE role can be reset without touching the others.
+var LR_ROLES = [
+  { id: 'owner',         label: '👑 Owner',         def: '1234' },
+  { id: 'cashier',       label: '🧾 Cashier',       def: '0000' },
+  { id: 'kitchen',       label: '🍳 Kitchen',       def: '1111' },
+  { id: 'order_manager', label: '📝 Order Manager', def: '2222' }
+];
+var lrCtx = null;
 async function resetClientLoginById(clientId) {
   var c = adminData.clients.find(function(x){ return x.id === clientId; });
   if (!c) return;
   if (!c.key) { toast('Is client ki license key nahi mili!', '#FF6B35'); return; }
   var rid = await resolveRestaurantIdAdmin(c.key);
   if (!rid) { toast('Client ka restaurant data nahi mila (app abhi activate nahi hua?)', '#FF6B35'); return; }
-  return resetClientPins(rid, c.name);
+  lrCtx = { rid: rid, name: c.name };
+  document.getElementById('modal-login-reset-body').innerHTML = '<div class="modal-title">🔑 Login Reset — ' + esc(c.name) + '</div><div style="font-size:0.8rem;color:rgba(255,255,255,0.6)">⏳ Logins load ho rahe hain...</div>';
+  openModal('modal-login-reset');
+  return renderLoginResetList();
+}
+async function renderLoginResetList() {
+  if (!lrCtx) return;
+  var body = document.getElementById('modal-login-reset-body');
+  var d = {};
+  try {
+    var doc = await db_admin.collection('restaurants').doc(lrCtx.rid).collection('meta').doc('settings').get();
+    d = (doc.exists && doc.data().data) || {};
+  } catch (e) {
+    body.innerHTML = '<div class="modal-title">🔑 Login Reset — ' + esc(lrCtx.name) + '</div><div style="color:#FF6B35;font-size:0.82rem">❌ Logins load nahi hue: ' + esc(e.message || String(e)) + '</div>'
+      + '<button class="btn btn-outline" style="width:100%;margin-top:12px" onclick="closeModal(\'modal-login-reset\')">Close</button>';
+    return;
+  }
+  var L = (d.logins && typeof d.logins === 'object') ? d.logins : {}, P = (d.pins && typeof d.pins === 'object') ? d.pins : {};
+  var anyActive = false;
+  var rows = LR_ROLES.map(function(r){
+    var acc = L[r.id] && L[r.id].u ? L[r.id] : null, hasPin = !!P[r.id];
+    var active = !!(acc || hasPin);
+    if (active) anyActive = true;
+    var status = acc ? 'User ID: <b style="color:#fff">' + esc(acc.u) + '</b>' : (hasPin ? 'Purana PIN login (User ID: ' + r.id + ')' : 'Login set nahi hai');
+    return '<div style="display:flex;align-items:center;gap:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:10px 12px;margin-bottom:6px;' + (active ? '' : 'opacity:0.5') + '">'
+      + '<div style="flex:1;min-width:0"><div style="font-weight:700;font-size:0.88rem">' + r.label + '</div>'
+      + '<div style="font-size:0.72rem;color:rgba(255,255,255,0.6);overflow:hidden;text-overflow:ellipsis">' + status + '</div></div>'
+      + (active ? '<button class="btn btn-sm btn-outline" onclick="resetClientRoleLogin(\'' + r.id + '\')">🔑 Reset</button>' : '<span style="font-size:0.7rem;color:rgba(255,255,255,0.4)">—</span>')
+      + '</div>';
+  }).join('');
+  body.innerHTML = '<div class="modal-title">🔑 Login Reset — ' + esc(lrCtx.name) + '</div>'
+    + '<div style="font-size:0.76rem;color:rgba(255,255,255,0.6);margin-bottom:12px;line-height:1.5">Jis user ka login bhool gaye hain, sirf usi ka <b>Reset</b> dabayein. Baaki users ke login waise hi chalte rahenge.</div>'
+    + rows
+    + '<div style="display:flex;gap:8px;margin-top:12px">'
+    + '<button class="btn btn-outline" style="flex:1" onclick="closeModal(\'modal-login-reset\')">Close</button>'
+    + (anyActive ? '<button class="btn btn-red" style="flex:1" onclick="resetClientPins(lrCtx.rid, lrCtx.name).then(function(ok){ if (ok) renderLoginResetList(); })">⚠️ Sab Reset</button>' : '')
+    + '</div>';
+}
+async function resetClientRoleLogin(roleId) {
+  if (!lrCtx) return;
+  var r = LR_ROLES.find(function(x){ return x.id === roleId; }); if (!r) return;
+  var lbl = r.label.replace(/^\S+\s/, '');
+  var after = roleId === 'owner'
+    ? 'Owner phir User ID "owner" + Password "1234" se login karke apni nayi User ID / Password banayega.'
+    : lbl + ' kuch der User ID "' + roleId + '" + Password "' + r.def + '" se login kar sakega. Owner agli baar login karega to ' + lbl + ' ki nayi User ID / Password banane ko kaha jayega.';
+  if (!confirm(lrCtx.name + ': sirf ' + lbl + ' ka login reset karna hai?\n\n' + after + '\n\nBaaki users ke login nahi badlenge.')) return;
+  try {
+    var ref = db_admin.collection('restaurants').doc(lrCtx.rid).collection('meta').doc('settings');
+    await db_admin.runTransaction(async function(tx){
+      var doc = await tx.get(ref);
+      var d = (doc.exists && doc.data().data) || {};
+      var L = Object.assign({}, (d.logins && typeof d.logins === 'object') ? d.logins : {});
+      var P = Object.assign({}, (d.pins && typeof d.pins === 'object') ? d.pins : {});
+      delete L[roleId]; delete P[roleId];
+      // Replace ONLY data.logins / data.pins — every other setting is left untouched.
+      if (doc.exists && doc.data().data) tx.update(ref, { 'data.logins': L, 'data.pins': P, _updatedAt: new Date().toISOString() });
+      else tx.set(ref, { data: { logins: L, pins: P }, _updatedAt: new Date().toISOString() }, { merge: true });
+    });
+    toast('✅ ' + lbl + ' ka login reset ho gaya', '#00C896');
+    renderLoginResetList();
+  } catch (e) {
+    toast('Reset fail hua: ' + (e.message || e), '#FF6B35');
+  }
 }
 
 // ── SELECTED DATA RESET (client wants records back to zero) ──────────
@@ -2179,7 +2253,7 @@ async function executeDataReset() {
 async function resetClientPins(ridArg, nameArg) {
   var rid = (typeof ridArg === 'string' && ridArg) ? ridArg : muCurrentRestaurantId;
   if (!rid) { toast('Pehle client select karein!', '#FF6B35'); return; }
-  if (!confirm((nameArg ? nameArg + ': ' : '') + 'Is client ke saare login (User ID/Password + PIN) reset karne hain? Owner phir User ID "owner" aur Password "1234" se login karke naye accounts banayega.')) return;
+  if (!confirm((nameArg ? nameArg + ': ' : '') + 'Is client ke saare login (User ID/Password + PIN) reset karne hain? Owner phir User ID "owner" aur Password "1234" se login karke naye accounts banayega.')) return false;
   try {
     var docRef = db_admin.collection('restaurants').doc(rid).collection('meta').doc('settings');
     var doc = await docRef.get();
@@ -2191,8 +2265,10 @@ async function resetClientPins(ridArg, nameArg) {
       await docRef.set({ data: { pins: {}, logins: {} }, _updatedAt: new Date().toISOString() }, { merge: true });
     }
     toast('✅ Login reset ho gaya! Client ab User ID "owner" + Password "1234" se login karke naye accounts banayega.', '#00C896');
+    return true;
   } catch (e) {
     toast('Reset fail hua: ' + e.message, '#FF6B35');
+    return false;
   }
 }
 
