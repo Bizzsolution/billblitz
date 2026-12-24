@@ -1243,7 +1243,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.21-2</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.24-1</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -16644,8 +16644,60 @@ var BT_EXTRA_SERVICES = [
   '0000ff10-0000-1000-8000-00805f9b34fb','0000ff80-0000-1000-8000-00805f9b34fb',
   '0000ffb0-0000-1000-8000-00805f9b34fb','0000fee9-0000-1000-8000-00805f9b34fb',
   '0000fef0-0000-1000-8000-00805f9b34fb','0000ffc0-0000-1000-8000-00805f9b34fb',
-  '0000180a-0000-1000-8000-00805f9b34fb'
-];
+  '0000180a-0000-1000-8000-00805f9b34fb',
+  // more chips seen in 58/80mm portable + POS printers
+  '0000ff01-0000-1000-8000-00805f9b34fb','0000ff20-0000-1000-8000-00805f9b34fb',
+  '0000ff30-0000-1000-8000-00805f9b34fb','0000ff40-0000-1000-8000-00805f9b34fb',
+  '0000ff50-0000-1000-8000-00805f9b34fb','0000ff60-0000-1000-8000-00805f9b34fb',
+  '0000ff70-0000-1000-8000-00805f9b34fb','0000ff90-0000-1000-8000-00805f9b34fb',
+  '0000ffa0-0000-1000-8000-00805f9b34fb','0000ffd0-0000-1000-8000-00805f9b34fb',
+  '0000fee0-0000-1000-8000-00805f9b34fb','0000fea0-0000-1000-8000-00805f9b34fb',
+  '0000ae3a-0000-1000-8000-00805f9b34fb','0000af30-0000-1000-8000-00805f9b34fb',
+  '0000abf0-0000-1000-8000-00805f9b34fb','0000eee0-0000-1000-8000-00805f9b34fb',
+  '0000fe00-0000-1000-8000-00805f9b34fb','0000faa0-0000-1000-8000-00805f9b34fb',
+  '0000fd00-0000-1000-8000-00805f9b34fb',
+  '0003cdd0-0000-1000-8000-00805f9b0131','d973f2e0-b19e-11e2-9e96-0800200c9a66',
+  '0783b03e-8535-b5a0-7140-a304d2495cb7','569a1101-b87f-490c-92cb-11ba5ea5167c'
+].filter(function(u){ return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(u); });
+
+// Picks the characteristic that actually prints. Known printer pairs first;
+// otherwise scores every writable characteristic and skips system services
+// (Generic Access = device-name, Nordic DFU = firmware update, battery, …),
+// which some printers expose as "writable" — writing there never prints.
+var BT_SKIP_SERVICES = ['1800','1801','180a','180f','1805','fe59','180d','1812'];
+function bbShortUuid(u){ return String(u).toLowerCase().replace(/^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/, '$1'); }
+async function bbFindWritableChar(server){
+  var pref = null; try { pref = localStorage.getItem('bb-bt-char'); } catch(e){}
+  for (var si = 0; si < BT_SERVICES.length; si++) {
+    try {
+      var svc = await server.getPrimaryService(BT_SERVICES[si]);
+      for (var ci = 0; ci < BT_CHARS.length; ci++) {
+        try { var ch = await svc.getCharacteristic(BT_CHARS[ci]); if (ch.properties.write || ch.properties.writeWithoutResponse) return ch; } catch(e){}
+      }
+    } catch(e){}
+  }
+  var best = null, bestScore = -1, svcs = [];
+  try { svcs = await server.getPrimaryServices(); } catch(e){}
+  _btLastServices = svcs.map(function(x){ return bbShortUuid(x.uuid); });
+  for (var i = 0; i < svcs.length; i++) {
+    var su = bbShortUuid(svcs[i].uuid);
+    if (BT_SKIP_SERVICES.indexOf(su) >= 0) continue;
+    var chs = [];
+    try { chs = await svcs[i].getCharacteristics(); } catch(e){ continue; }
+    chs.forEach(function(c){
+      var p = c.properties; if (!(p.write || p.writeWithoutResponse)) return;
+      var cu = String(c.uuid).toLowerCase(), sc = 1;
+      if (p.writeWithoutResponse) sc += 3;
+      if (p.write) sc += 1;
+      if (p.notify || p.indicate) sc += 1;          // printer data pipes usually notify status too
+      if (BT_CHARS.indexOf(cu) >= 0) sc += 10;
+      if (BT_SERVICES.indexOf(String(svcs[i].uuid).toLowerCase()) >= 0) sc += 4;
+      if (pref && cu === pref) sc += 20;            // the one that printed last time
+      if (sc > bestScore) { bestScore = sc; best = c; }
+    });
+  }
+  return best;
+}
 var _btLastServices = [];
 // ── CLASSIC BLUETOOTH / USB printers (Web Serial) + RawBT (Android) ──
 // Many thermal printers (e.g. Bluprints "BTprinter…") speak only Classic
@@ -16656,7 +16708,7 @@ var _btLastServices = [];
 //   • Android: same button on recent Chrome; else the free RawBT app.
 var BB_SPP_UUID = '00001101-0000-1000-8000-00805f9b34fb';
 var bbSerial = { port: null, writer: null, name: '' };
-var btMode = 'ble';               // 'ble' | 'serial' | 'rawbt'
+var btMode = 'ble';               // 'ble' | 'serial' | 'rawbt' | 'usb'
 function bbIsAndroid(){ return /Android/i.test(navigator.userAgent || ''); }
 function bbSerialName(port){
   try {
@@ -16699,6 +16751,94 @@ async function btConnectSerial(){
     }
   }
 }
+// ── USB CABLE printers (WebUSB) ──
+// Talks straight to the printer over the USB cable — no driver, no print
+// dialog. Works in Chrome on Android (OTG cable / POS tablets), Mac, Linux and
+// Chromebook. On Windows the printer's own driver usually owns the USB port,
+// so there the normal driver + Direct Print route is used instead.
+var bbUsb = { dev: null, ifc: null, ep: null };
+function bbUsbPickEndpoint(dev){
+  var best = null;
+  (dev.configuration ? dev.configuration.interfaces : []).forEach(function(itf){
+    itf.alternates.forEach(function(alt){
+      var out = (alt.endpoints || []).filter(function(e){ return e.direction === 'out' && e.type === 'bulk'; })[0];
+      if (!out) return;
+      var sc = alt.interfaceClass === 7 ? 3 : (alt.interfaceClass === 255 ? 2 : 1);   // 7 = printer class
+      if (!best || sc > best.sc) best = { sc: sc, ifc: itf.interfaceNumber, alt: alt.alternateSetting, ep: out.endpointNumber };
+    });
+  });
+  return best;
+}
+async function bbUsbOpen(dev){
+  await dev.open();
+  if (!dev.configuration) await dev.selectConfiguration(1);
+  var pick = bbUsbPickEndpoint(dev);
+  if (!pick) throw new Error('Is USB device mein printer ka raasta (bulk OUT) nahi mila');
+  await dev.claimInterface(pick.ifc);
+  try { if (pick.alt) await dev.selectAlternateInterface(pick.ifc, pick.alt); } catch(e){}
+  bbUsb = { dev: dev, ifc: pick.ifc, ep: pick.ep };
+  btMode = 'usb'; btChar = { usb: true }; btConnected = true;
+  var nm = dev.productName || 'USB Printer';
+  try { localStorage.setItem('bb-bt-mode', 'usb'); localStorage.setItem('bb-bt-printer', nm); localStorage.setItem('bb-usb-id', dev.vendorId + ':' + dev.productId); } catch(e){}
+  btSetUI('connected', nm, '✅ Ready to print! (USB cable)');
+}
+async function btConnectUsb(){
+  if (!('usb' in navigator)) {
+    toast(/iPhone|iPad|Mac OS/i.test(navigator.userAgent || '') && !/Chrome/i.test(navigator.userAgent || '') ? 'iPhone / iPad / Safari mein USB printer browser se nahi judta' : 'Is browser mein USB printer support nahi — Google Chrome use karein', '#FF6B35');
+    showBtUsbHelp(); return;
+  }
+  try { closeModal(); } catch(e){}
+  btSetUI('connecting', 'USB Printer', 'Printer chunein...');
+  try {
+    var dev = await navigator.usb.requestDevice({ filters: [] });
+    await bbUsbOpen(dev);
+    toast('✅ USB printer connected!', '#00A878');
+  } catch (err) {
+    btConnected = false; btChar = null;
+    try { if (bbUsb.dev && bbUsb.dev.opened) await bbUsb.dev.close(); } catch(e){}
+    if (err && err.name === 'NotFoundError') { btSetUI('', 'No printer selected', 'USB cable lagakar dobara try karein'); return; }
+    var m = String((err && err.message) || err);
+    btSetUI('error', 'USB connect nahi hua', m);
+    showBtUsbHelp(m);
+  }
+}
+async function bbUsbAutoReconnect(){
+  if (!('usb' in navigator)) return false;
+  var id = ''; try { id = localStorage.getItem('bb-usb-id') || ''; } catch(e){}
+  var devs = await navigator.usb.getDevices();
+  var d = devs.filter(function(x){ return (x.vendorId + ':' + x.productId) === id; })[0] || devs[0];
+  if (!d) { btSetUI('error', 'USB printer nahi mila', 'Cable lagakar 🔌 USB Cable dabayein'); return false; }
+  await bbUsbOpen(d);
+  return true;
+}
+if ('usb' in navigator) {
+  navigator.usb.addEventListener('disconnect', function(ev){
+    if (bbUsb.dev && ev.device === bbUsb.dev) {
+      bbUsb = { dev: null, ifc: null, ep: null };
+      if (btMode === 'usb') { btConnected = false; btChar = null; btSetUI('error', 'USB printer nikal gaya', 'Cable lagakar 🔌 USB Cable dabayein'); toast('USB printer disconnected', '#FF6B35'); }
+    }
+  });
+  navigator.usb.addEventListener('connect', function(ev){
+    var mode = null; try { mode = localStorage.getItem('bb-bt-mode'); } catch(e){}
+    if (mode === 'usb' && !btConnected) bbUsbAutoReconnect().then(function(ok){ if (ok) toast('🖨️ USB printer dobara connect ho gaya', '#00A878'); }).catch(function(){});
+  });
+}
+function showBtUsbHelp(reason){
+  var win = /Windows/i.test(navigator.userAgent || '');
+  document.getElementById('modal-body').innerHTML =
+    '<div class="modal-handle"></div>'
+    + '<div class="modal-title">🔌 USB cable printer</div>'
+    + (reason ? '<div style="background:#FEF2F2;border-radius:12px;padding:10px;margin-bottom:10px;font-size:0.78rem;color:#B91C1C;word-break:break-word"><b>Wajah:</b> ' + esc(reason) + '</div>' : '')
+    + '<div style="background:#EEF2FF;border-radius:12px;padding:14px;margin-bottom:10px;font-size:0.8rem;line-height:1.75">'
+    + '<b>📱 Android phone / tablet / POS:</b> OTG cable se printer lagayein → <b>🔌 USB Cable</b> → printer chunein → Allow.<br><br>'
+    + '<b>💻 Windows PC:</b> ' + (win ? '<b>(aap abhi Windows par hain)</b> ' : '') + 'Windows printer ka apna driver USB port le leta hai, isliye yahan: printer ka driver install karein → Settings → Printer Preference mein <b>Normal Print</b> + <b>Direct Print</b> ON karein. Ya printer ko <b>Bluetooth</b> se jodein.<br><br>'
+    + '<b>🍎 Mac / Chromebook:</b> 🔌 USB Cable seedha kaam karta hai (Chrome).<br>'
+    + '<b>iPhone / iPad:</b> browser se USB printing possible nahi.'
+    + '</div>'
+    + '<button class="btn btn-primary btn-full" onclick="btConnectUsb()">🔌 USB Cable se jodein</button>'
+    + '<button class="btn btn-outline btn-full" style="margin-top:8px" onclick="closeModal()">Band Karein</button>';
+  openModal();
+}
 function btUseRawBT(){
   try { closeModal(); } catch(e){}
   btMode = 'rawbt'; btChar = { rawbt: true }; btConnected = true;
@@ -16717,6 +16857,7 @@ document.addEventListener('DOMContentLoaded', function(){
 async function bbSerialAutoReconnect(){
   var mode = null; try { mode = localStorage.getItem('bb-bt-mode'); } catch(e){}
   if (mode === 'rawbt') { btMode = 'rawbt'; btChar = { rawbt: true }; btConnected = true; btSetUI('connected', 'RawBT app (Classic Bluetooth)', '✅ Print RawBT app se jayega'); return true; }
+  if (mode === 'usb') { try { return await bbUsbAutoReconnect(); } catch (eU) { btSetUI('error', 'USB printer band hai?', 'Printer ON karke 🔌 USB Cable dabayein'); return false; } }
   if (mode !== 'serial' || !('serial' in navigator)) return false;
   try {
     var ports = await navigator.serial.getPorts();
@@ -16737,6 +16878,7 @@ if ('serial' in navigator) {
 function bbBtAltButtonsHtml(){
   return '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">'
     + '<button class="btn btn-sm" style="background:#2563EB;color:#fff" onclick="btConnectSerial()">🔗 Classic BT / USB</button>'
+    + '<button class="btn btn-sm" style="background:#0F766E;color:#fff" onclick="btConnectUsb()">🔌 USB Cable</button>'
     + (bbIsAndroid() ? '<button class="btn btn-sm" style="background:#7C3AED;color:#fff" onclick="btUseRawBT()">📱 RawBT app</button>' : '<button class="btn btn-sm btn-outline" style="color:#fff" onclick="showBtSerialHelp()">❓ Kaise jodein</button>')
     + '</div>';
 }
@@ -16784,8 +16926,9 @@ function showBtConnectHelp(reason){
     + '5️⃣ Connect dabakar printer chunein. List mein ek hi naam 2 baar dikhe to <b>doosra</b> wala try karein.'
     + '</div>'
     + '<div style="font-size:0.75rem;color:#6B7A99;margin-bottom:12px">Phir bhi na chale to is screen ka screenshot WhatsApp support par bhejein.</div>'
-    + '<div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:12px;padding:12px;margin-bottom:12px;font-size:0.8rem;line-height:1.6">💡 <b>Printer list mein dikhta hai par judta nahi?</b> Zyadatar ye <b>Classic Bluetooth</b> printer hota hai. Neeche <b>🔗 Classic BT / USB</b> try karein (pehle phone/PC ki Bluetooth settings mein printer Pair kar lein).</div>'
+    + '<div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:12px;padding:12px;margin-bottom:12px;font-size:0.8rem;line-height:1.6">💡 <b>Printer list mein dikhta hai par judta nahi?</b> Zyadatar ye <b>Classic Bluetooth</b> printer hota hai. Neeche <b>🔗 Classic BT / USB</b> try karein (pehle phone/PC ki Bluetooth settings mein printer Pair kar lein). Printer mein USB port hai to <b>🔌 USB Cable</b> bhi try kar sakte hain.</div>'
     + '<button class="btn btn-full" style="background:#2563EB;color:#fff" onclick="btConnectSerial()">🔗 Classic BT / USB se jodein</button>'
+    + '<button class="btn btn-full" style="margin-top:8px;background:#0F766E;color:#fff" onclick="btConnectUsb()">🔌 USB Cable se jodein</button>'
     + (bbIsAndroid() ? '<button class="btn btn-full" style="margin-top:8px;background:#7C3AED;color:#fff" onclick="btUseRawBT()">📱 RawBT app use karein</button>' : '')
     + '<button class="btn btn-primary btn-full" style="margin-top:8px" onclick="closeModal();btConnect()">🔄 Dobara Connect (BLE)</button>'
     + '<button class="btn btn-outline btn-full" style="margin-top:8px" onclick="closeModal()">Band Karein</button>';
@@ -16886,45 +17029,13 @@ async function btConnect() {
     }
     if (!server) throw connErr || new Error('GATT connect nahi hua');
     btSetUI('connecting', btDevice.name||'Printer','Getting service...');
-
-    // Try each service/char combo
-    var found = false;
-    for(var si=0; si<BT_SERVICES.length && !found; si++) {
-      try {
-        var svc  = await server.getPrimaryService(BT_SERVICES[si]);
-        for(var ci=0; ci<BT_CHARS.length && !found; ci++) {
-          try {
-            var ch = await svc.getCharacteristic(BT_CHARS[ci]);
-            if(ch.properties.write || ch.properties.writeWithoutResponse) {
-              btChar = ch; found = true;
-            }
-          } catch(e){}
-        }
-      } catch(e){}
-    }
-
-    // Try getting all services if nothing found
-    if(!found) {
-      try {
-        var svcs = await server.getPrimaryServices();
-        _btLastServices = svcs.map(function(x){ return String(x.uuid).replace(/^0000([0-9a-f]{4})-0000-1000-8000-00805f9b34fb$/i, '$1'); });
-        for(var i=0; i<svcs.length && !found; i++) {
-          try {
-            var chs = await svcs[i].getCharacteristics();
-            for(var j=0; j<chs.length; j++) {
-              if(chs[j].properties.write || chs[j].properties.writeWithoutResponse) {
-                btChar = chs[j]; found = true; break;
-              }
-            }
-          } catch(e){}
-        }
-      } catch(e){}
-    }
+    var wc = await bbFindWritableChar(server);
+    var found = !!wc; if (wc) btChar = wc;
 
     // Last resort — use first available char
     if(!found) throw new Error('Koi writable characteristic nahi mili. Yeh printer ESC/POS support karta hai?');
     btConnected = true; btMode = 'ble';
-    try { localStorage.removeItem('bb-bt-mode'); } catch(e){}
+    try { localStorage.removeItem('bb-bt-mode'); localStorage.setItem('bb-bt-char', String(btChar.uuid).toLowerCase()); } catch(e){}
     btSetUI('connected', btDevice.name||'Printer Connected','✅ Ready to print!');
     toast('✅ Printer connected!','#00A878');
     try{
@@ -16964,31 +17075,10 @@ async function btReattachDevice(device) {
   btDevice.removeEventListener('gattserverdisconnected', btDisconnected);
   btDevice.addEventListener('gattserverdisconnected', btDisconnected);
   var server = await device.gatt.connect();
-  var found = false;
-  for(var si=0; si<BT_SERVICES.length && !found; si++) {
-    try {
-      var svc = await server.getPrimaryService(BT_SERVICES[si]);
-      for(var ci=0; ci<BT_CHARS.length && !found; ci++) {
-        try {
-          var ch = await svc.getCharacteristic(BT_CHARS[ci]);
-          if(ch.properties.write || ch.properties.writeWithoutResponse) { btChar = ch; found = true; }
-        } catch(e){}
-      }
-    } catch(e){}
-  }
-  if(!found) {
-    try {
-      var svcs = await server.getPrimaryServices();
-      for(var i=0; i<svcs.length && !found; i++) {
-        var chs = await svcs[i].getCharacteristics();
-        for(var j=0; j<chs.length; j++) {
-          if(chs[j].properties.write || chs[j].properties.writeWithoutResponse) { btChar = chs[j]; found = true; break; }
-        }
-      }
-    } catch(e){}
-  }
+  var wc = await bbFindWritableChar(server);
+  var found = !!wc; if (wc) btChar = wc;
   if(!found) throw new Error('Writable characteristic nahi mili');
-  btConnected = true;
+  btConnected = true; btMode = 'ble';
   btSetUI('connected', device.name||'Printer Connected','✅ Ready to print!');
   return true;
 }
@@ -17068,6 +17158,13 @@ function dismissPrinterReconnectPrompt() {
 }
 
 async function btDisconnect() {
+  if (btMode === 'usb') {
+    try { if (bbUsb.dev) { await bbUsb.dev.releaseInterface(bbUsb.ifc); await bbUsb.dev.close(); } } catch(e){}
+    bbUsb = { dev: null, ifc: null, ep: null }; btMode = 'ble';
+    btConnected = false; btChar = null;
+    try { localStorage.removeItem('bb-bt-mode'); localStorage.removeItem('bb-usb-id'); } catch(e){}
+    btSetUI('','Not connected','Tap Connect to pair'); toast('Printer disconnected'); return;
+  }
   if (btMode === 'serial' || btMode === 'rawbt') {
     try { if (bbSerial.writer) bbSerial.writer.releaseLock(); } catch(e){}
     try { if (bbSerial.port) await bbSerial.port.close(); } catch(e){}
@@ -17107,6 +17204,14 @@ async function btSend(data) {
 }
 async function btSendChunks(data, CHUNK) {
   if (btMode === 'rawbt') return bbRawBTSend(data);
+  if (btMode === 'usb') {
+    if (!bbUsb.dev) throw new Error('USB printer connect nahi hai');
+    for (var ui = 0; ui < data.length; ui += 4096) {
+      var r = await bbUsb.dev.transferOut(bbUsb.ep, data.slice(ui, ui + 4096));
+      if (r && r.status && r.status !== 'ok') throw new Error('USB print fail (' + r.status + ')');
+    }
+    return true;
+  }
   if (btMode === 'serial') {
     if (!bbSerial.writer) throw new Error('Printer connect nahi hai');
     for (var si = 0; si < data.length; si += 512) await bbSerial.writer.write(data.slice(si, si + 512));
@@ -17164,7 +17269,7 @@ function btSetUI(status, name, sub) {
 function showPrinterModal() {
   if (!checkFeatureAccess('bt_printer')) return;
   var connected = (typeof btConnected !== 'undefined' && btConnected);
-  var devName = btMode === 'serial' ? (bbSerial.name || 'Printer') : btMode === 'rawbt' ? 'RawBT app (Classic Bluetooth)' : ((btDevice && btDevice.name) ? btDevice.name : 'Connected');
+  var devName = btMode === 'usb' ? ((bbUsb.dev && bbUsb.dev.productName) || 'USB Printer') : btMode === 'serial' ? (bbSerial.name || 'Printer') : btMode === 'rawbt' ? 'RawBT app (Classic Bluetooth)' : ((btDevice && btDevice.name) ? btDevice.name : 'Connected');
   var savedPaper = String(btPaper || 58);
   document.getElementById('modal-body').innerHTML =
     '<div class="modal-handle"></div>'
