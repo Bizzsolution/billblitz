@@ -1243,7 +1243,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.24-2</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.24-3</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -16718,13 +16718,45 @@ function bbSerialName(port){
   } catch(e){}
   return 'Serial Printer';
 }
+var _btGen = 0;             // bumps on every manual connect: cancels pending auto-reconnects
+var _btQuickDrops = 0;      // BLE links that died within seconds without printing
+function bbSleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+// A printer accepts ONE link at a time. A leftover Bluetooth link (or its
+// auto-reconnect loop) blocks Classic BT / RawBT / USB, so drop it first.
+async function bbReleaseLinks(){
+  _btGen++;
+  var had = false, d = btDevice, w = bbSerial.writer, p = bbSerial.port, u = bbUsb;
+  btConnected = false; btChar = null;
+  bbSerial.port = null; bbSerial.writer = null;
+  bbUsb = { dev: null, ifc: null, ep: null };
+  if (d) {
+    try { d.removeEventListener('gattserverdisconnected', btDisconnected); } catch(e){}
+    try { if (d.gatt && d.gatt.connected) had = true; d.gatt.disconnect(); } catch(e){}
+  }
+  try { if (w) w.releaseLock(); } catch(e){}
+  if (p) { had = true; try { await p.close(); } catch(e){} }
+  if (u && u.dev) { had = true; try { await u.dev.releaseInterface(u.ifc); } catch(e){} try { await u.dev.close(); } catch(e){} }
+  if (had) await bbSleep(900);   // printer needs a moment before it accepts a new link
+}
 async function bbSerialOpen(port){
-  try { await port.open({ baudRate: 9600 }); }
-  catch (e) { if (!/already open/i.test(String(e && e.message))) throw e; }
+  var err = null, ok = false;
+  for (var t = 1; t <= 3 && !ok; t++) {
+    try { await port.open({ baudRate: 9600 }); ok = true; }
+    catch (e) {
+      err = e; bbBtLog('classic open try ' + t + ' fail: ' + ((e && e.name) || '') + ' ' + ((e && e.message) || e));
+      if (/already open/i.test(String(e && e.message))) {   // stale handle: free it and open afresh
+        try { if (bbSerial.writer) bbSerial.writer.releaseLock(); } catch(e2){}
+        try { await port.close(); } catch(e2){}
+      }
+      if (t < 3) await bbSleep(900 * t);
+    }
+  }
+  if (!ok) throw err;
   bbSerial.port = port;
   bbSerial.writer = port.writable.getWriter();
   bbSerial.name = bbSerialName(port);
   btMode = 'serial'; btChar = { serial: true }; btConnected = true;
+  bbBtLog('classic connected: ' + bbSerial.name);
   try { localStorage.setItem('bb-bt-mode', 'serial'); localStorage.setItem('bb-bt-printer', bbSerial.name); } catch(e){}
   btSetUI('connected', bbSerial.name, '✅ Ready to print! (Classic BT / USB)');
 }
@@ -16736,12 +16768,17 @@ async function btConnectSerial(){
   }
   try { closeModal(); } catch(e){}
   btSetUI('connecting', 'Classic BT / USB', 'Printer chunein...');
+  bbBtLog('Classic BT / USB dabaya');
+  var freed = bbReleaseLinks();     // not awaited here: the picker must open inside this tap
   try {
     var port = await navigator.serial.requestPort({ allowedBluetoothServiceClassIds: [BB_SPP_UUID] });
+    await freed;
+    btSetUI('connecting', 'Classic BT / USB', 'Printer se jud rahe hain...');
     await bbSerialOpen(port);
     toast('✅ Printer connected!', '#00A878');
   } catch (err) {
     btConnected = false; btChar = null;
+    bbBtLog('classic error: ' + ((err && err.name) || '') + ' ' + ((err && err.message) || err));
     if (err && err.name === 'NotFoundError') {
       btSetUI('', 'No printer selected', 'List khaali ho to pehle printer ko phone/PC ki Bluetooth settings mein Pair karein');
       showBtSerialHelp();
@@ -16789,8 +16826,11 @@ async function btConnectUsb(){
   }
   try { closeModal(); } catch(e){}
   btSetUI('connecting', 'USB Printer', 'Printer chunein...');
+  bbBtLog('USB Cable dabaya');
+  var freed = bbReleaseLinks();
   try {
     var dev = await navigator.usb.requestDevice({ filters: [] });
+    await freed;
     await bbUsbOpen(dev);
     toast('✅ USB printer connected!', '#00A878');
   } catch (err) {
@@ -16798,6 +16838,7 @@ async function btConnectUsb(){
     try { if (bbUsb.dev && bbUsb.dev.opened) await bbUsb.dev.close(); } catch(e){}
     if (err && err.name === 'NotFoundError') { btSetUI('', 'No printer selected', 'USB cable lagakar dobara try karein'); return; }
     var m = String((err && err.message) || err);
+    bbBtLog('usb error: ' + ((err && err.name) || '') + ' ' + m);
     btSetUI('error', 'USB connect nahi hua', m);
     showBtUsbHelp(m);
   }
@@ -16841,6 +16882,8 @@ function showBtUsbHelp(reason){
 }
 function btUseRawBT(){
   try { closeModal(); } catch(e){}
+  bbReleaseLinks();                 // printer ko RawBT app ke liye khaali karo
+  bbBtLog('RawBT mode ON');
   btMode = 'rawbt'; btChar = { rawbt: true }; btConnected = true;
   try { localStorage.setItem('bb-bt-mode', 'rawbt'); localStorage.setItem('bb-bt-printer', 'RawBT app'); } catch(e){}
   btSetUI('connected', 'RawBT app (Classic Bluetooth)', '✅ Print RawBT app se jayega');
@@ -16862,6 +16905,7 @@ async function bbSerialAutoReconnect(){
   try {
     var ports = await navigator.serial.getPorts();
     if (!ports.length) return false;
+    btMode = 'serial';              // a failed open still leaves print able to retry this route
     await bbSerialOpen(ports[0]);
     return true;
   } catch (e) { btSetUI('error', 'Printer band hai?', 'Printer ON karke Classic BT / USB dabayein'); return false; }
@@ -16870,8 +16914,8 @@ if ('serial' in navigator) {
   navigator.serial.addEventListener('disconnect', function(ev){
     if (bbSerial.port && ev.target === bbSerial.port) {
       bbSerial.port = null; bbSerial.writer = null; btConnected = false; btChar = null;
-      btSetUI('error', 'Disconnected', 'Printer ON karke Classic BT / USB dabayein');
-      toast('Printer disconnected', '#FF6B35');
+      bbBtLog('classic link chhoota');
+      btSetUI('', bbSerial.name || 'Printer', '💤 Printer so gaya — print dabate hi apne aap judega');
     }
   });
 }
@@ -16915,22 +16959,19 @@ function btFriendlyError(err){
 function showBtConnectHelp(reason){
   document.getElementById('modal-body').innerHTML =
     '<div class="modal-handle"></div>'
-    + '<div class="modal-title">🖨️ Printer connect nahi hua</div>'
-    + '<div style="background:#FEF2F2;border-radius:12px;padding:12px;margin-bottom:12px;font-size:0.8rem;color:#B91C1C;word-break:break-word"><b>Wajah:</b> ' + esc(reason) + '</div>'
-    + '<div style="background:#EEF2FF;border-radius:12px;padding:14px;margin-bottom:12px;font-size:0.82rem;line-height:1.8">'
-    + '<b>Ye karke dobara Connect dabayein:</b><br>'
-    + '1️⃣ Phone <b>Settings → Bluetooth</b> mein printer dikh raha ho to ⚙️ dabakar <b>Unpair / Forget</b> karein.<br>'
-    + '2️⃣ Printer ka koi aur app (RawBT, printer ka apna app) <b>band</b> karein — printer ek time par ek hi app se judta hai.<br>'
-    + '3️⃣ Printer ko <b>OFF karke ON</b> karein, 5 second rukein.<br>'
-    + '4️⃣ Phone ki <b>Location ON</b> rakhein (Android ko Bluetooth scan ke liye chahiye).<br>'
-    + '5️⃣ Connect dabakar printer chunein. List mein ek hi naam 2 baar dikhe to <b>doosra</b> wala try karein.'
+    + '<div class="modal-title">🖨️ Is printer ko aise jodein</div>'
+    + '<div style="background:#FEF2F2;border-radius:12px;padding:10px 12px;margin-bottom:10px;font-size:0.78rem;color:#B91C1C;word-break:break-word"><b>Wajah:</b> ' + esc(reason) + '</div>'
+    + '<div style="background:#EEF2FF;border-radius:12px;padding:12px 14px;margin-bottom:10px;font-size:0.82rem;line-height:1.75">'
+    + '1️⃣ Printer <b>OFF karke ON</b> karein.<br>'
+    + '2️⃣ ' + (bbIsAndroid() ? 'Phone' : 'PC') + ' ki <b>Settings → Bluetooth</b> mein printer ko <b>Pair</b> karein (PIN <b>0000</b> ya <b>1234</b>).<br>'
+    + '3️⃣ Yahan wapas aakar <b>🔗 Classic BT</b> dabayein aur printer chunein.'
+    + (bbIsAndroid() ? '<br>4️⃣ List khaali aaye ya na jude to <b>📱 RawBT app</b> use karein (Play Store se free).' : '')
     + '</div>'
-    + '<div style="font-size:0.75rem;color:#6B7A99;margin-bottom:12px">Phir bhi na chale to is screen ka screenshot WhatsApp support par bhejein.</div>'
-    + '<div style="background:#FFF7ED;border:1px solid #FDBA74;border-radius:12px;padding:12px;margin-bottom:12px;font-size:0.8rem;line-height:1.6">💡 <b>Printer list mein dikhta hai par judta nahi?</b> Zyadatar ye <b>Classic Bluetooth</b> printer hota hai. Neeche <b>🔗 Classic BT / USB</b> try karein (pehle phone/PC ki Bluetooth settings mein printer Pair kar lein). Printer mein USB port hai to <b>🔌 USB Cable</b> bhi try kar sakte hain.</div>'
-    + '<button class="btn btn-full" style="background:#2563EB;color:#fff" onclick="btConnectSerial()">🔗 Classic BT / USB se jodein</button>'
-    + '<button class="btn btn-full" style="margin-top:8px;background:#0F766E;color:#fff" onclick="btConnectUsb()">🔌 USB Cable se jodein</button>'
+    + '<button class="btn btn-primary btn-full" onclick="btConnectSerial()">🔗 Classic BT se jodein</button>'
     + (bbIsAndroid() ? '<button class="btn btn-full" style="margin-top:8px;background:#7C3AED;color:#fff" onclick="btUseRawBT()">📱 RawBT app use karein</button>' : '')
-    + '<button class="btn btn-primary btn-full" style="margin-top:8px" onclick="closeModal();btConnect()">🔄 Dobara Connect (BLE)</button>'
+    + '<button class="btn btn-full" style="margin-top:8px;background:#0F766E;color:#fff" onclick="btConnectUsb()">🔌 USB Cable se jodein</button>'
+    + '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn btn-outline" style="flex:1" onclick="closeModal();btConnect()">🔄 Dobara Connect</button>'
+    + '<button class="btn btn-outline" style="flex:1" onclick="showBtLog()">🔍 Printer Log</button></div>'
     + '<button class="btn btn-outline btn-full" style="margin-top:8px" onclick="closeModal()">Band Karein</button>';
   openModal();
 }
@@ -17014,64 +17055,88 @@ async function btConnect() {
     showBtHelp(); return;
   }
   btSetUI('connecting','Connecting...','Scanning...');
+  bbBtLog('Connect dabaya');
+  var oldDev = btDevice, oldMode = btMode;
+  var freed = bbReleaseLinks(), gen = _btGen;   // not awaited: the picker must open inside this tap
+  var dev = null, seen = null, lastErr = null;
   try {
     // Show ALL devices — user selects their printer
-  btDevice = await navigator.bluetooth.requestDevice({
+    dev = await navigator.bluetooth.requestDevice({
       acceptAllDevices: true,
       optionalServices: BT_SERVICES.concat(BT_EXTRA_SERVICES)
     });
-
-    btDevice.addEventListener('gattserverdisconnected', btDisconnected);
-    bbBtLog('picked: ' + (btDevice.name || '(no name)'));
-    var server = null, connErr = null;
-    for (var tryN = 0; tryN < 3 && !server; tryN++) {
-      try { server = await btDevice.gatt.connect(); }
-      catch (ce) { connErr = ce; btSetUI('connecting', btDevice.name||'Printer', 'Retry ' + (tryN + 1) + '/3...'); await new Promise(function(r){ setTimeout(r, 700); }); }
+    await freed;
+    if (gen !== _btGen) return;
+    btDevice = dev; btMode = 'ble'; _btQuickDrops = 0;
+    bbBtLog('picked: ' + (dev.name || '(no name)'));
+    var ok = false;
+    // The disconnect listener is attached only once the link has proved
+    // stable, so a drop in here is retried here instead of racing the
+    // background auto-reconnect.
+    for (var t = 1; t <= 3 && !ok; t++) {
+      if (t > 1) { btSetUI('connecting', dev.name || 'Printer', 'Dobara koshish ' + t + '/3...'); await bbSleep(700 * t); }
+      if (gen !== _btGen) return;
+      try {
+        var server = await dev.gatt.connect();
+        btSetUI('connecting', dev.name || 'Printer', 'Printer check kar rahe hain...');
+        var wc = await bbFindWritableChar(server);
+        bbBtLog('try ' + t + ': services ' + (_btLastServices.join(',') || (wc ? 'known' : '-')) + ' → ' + (wc ? bbShortUuid(wc.uuid) + (wc.properties.writeWithoutResponse ? ' [wnr]' : ' [w]') : 'NONE'));
+        if (wc) seen = wc;
+        await bbSleep(1500);
+        if (gen !== _btGen) return;
+        if (!dev.gatt.connected) { var de = new Error('Printer judte hi link chhod raha hai'); de.name = 'LinkDropped'; throw de; }
+        if (!wc) { lastErr = new Error('Koi writable characteristic nahi mili'); break; }
+        btChar = wc; ok = true;
+      } catch (ce) { lastErr = ce; bbBtLog('try ' + t + ' fail: ' + ((ce && ce.name) || '') + ' ' + ((ce && ce.message) || ce)); }
     }
-    if (!server) throw connErr || new Error('GATT connect nahi hua');
-    btSetUI('connecting', btDevice.name||'Printer','Getting service...');
-    bbBtLog('GATT connected');
-    var wc = await bbFindWritableChar(server);
-    var found = !!wc; if (wc) btChar = wc;
-    bbBtLog('services: ' + (_btLastServices.join(',') || '(known pair)') + ' → char ' + (wc ? bbShortUuid(wc.uuid) + (wc.properties.writeWithoutResponse ? ' [wnr]' : ' [w]') : 'NONE'));
-    _btConnAt = Date.now();
-
-    // Last resort — use first available char
-    if(!found) throw new Error('Koi writable characteristic nahi mili. Yeh printer ESC/POS support karta hai?');
-    btConnected = true; btMode = 'ble';
-    try { localStorage.removeItem('bb-bt-mode'); localStorage.setItem('bb-bt-char', String(btChar.uuid).toLowerCase()); } catch(e){}
-    btSetUI('connected', btDevice.name||'Printer Connected','✅ Ready to print!');
-    toast('✅ Printer connected!','#00A878');
-    try{
-      localStorage.setItem('bb-bt-printer',btDevice.name||'Printer');
+    if (!ok) throw lastErr || new Error('GATT connect nahi hua');
+    dev.removeEventListener('gattserverdisconnected', btDisconnected);
+    dev.addEventListener('gattserverdisconnected', btDisconnected);
+    btConnected = true; _btConnAt = Date.now();
+    bbBtLog('BLE connected');
+    try {
+      localStorage.removeItem('bb-bt-mode');
+      localStorage.setItem('bb-bt-char', String(btChar.uuid).toLowerCase());
+      localStorage.setItem('bb-bt-printer', dev.name || 'Printer');
       // The device ID is what lets us silently reconnect on the next app
-      // launch via navigator.bluetooth.getDevices() — without it, the user
-      // would have to re-pick the printer from the scan dialog every time.
-      if(btDevice.id) localStorage.setItem('bb-bt-printer-id', btDevice.id);
-    }catch(e){}
+      // launch via navigator.bluetooth.getDevices().
+      if (dev.id) localStorage.setItem('bb-bt-printer-id', dev.id);
+    } catch(e){}
+    btSetUI('connected', dev.name||'Printer Connected','✅ Ready to print!');
+    toast('✅ Printer connected!','#00A878');
   } catch(err) {
+    if (gen !== _btGen) return;     // user has already moved to another route
     btConnected = false; btChar = null;
-    if(err.name==='NotFoundError') btSetUI('','No printer selected','Tap Connect to scan');
+    if(err.name==='NotFoundError' && !dev) { btDevice = oldDev; btMode = oldMode; btSetUI('','No printer selected','Tap Connect to scan'); }
     else if(err.name==='SecurityError') { btSetUI('error','Permission denied','HTTPS required'); toast('❌ HTTPS chahiye!','#FF6B35'); }
     else {
-      var why = btFriendlyError(err);
+      var why = err.name === 'LinkDropped' ? 'Printer judte hi link chhod raha hai — ye printer shayad Classic Bluetooth se chalega.' : btFriendlyError(err);
       bbBtLog('connect error: ' + (err && err.name) + ' ' + (err && err.message));
-      btSetUI('error','Connect nahi hua', why); toast('❌ ' + why,'#FF6B35');
-      try { if (btDevice && btDevice.gatt && btDevice.gatt.connected) btDevice.gatt.disconnect(); } catch (e3) {}
+      try { dev.gatt.disconnect(); } catch (e3) {}
+      if (!seen) btDevice = null;    // print channel mila tha to print par ek koshish aur hogi
+      btSetUI('error','Connect nahi hua', why);
       try { showBtConnectHelp(why + (err && err.name ? ' [' + err.name + ']' : '')); } catch (e2) {}
     }
   }
 }
 
 var _btConnAt = 0;
-function btDisconnected() {
+function btDisconnected(ev) {
+  // Late signal from an old Bluetooth link must never cut a live Classic / USB / RawBT link.
+  if (btMode !== 'ble' || (ev && ev.target && btDevice && ev.target !== btDevice)) return;
+  var life = _btConnAt ? (Date.now() - _btConnAt) / 1000 : 0;
   btConnected=false; btChar=null;
-  bbBtLog('disconnected' + (_btConnAt ? ' after ' + Math.round((Date.now() - _btConnAt) / 1000) + 's' : ''));
-  // Thermal printers routinely drop the link when they sleep or go briefly
-  // out of range. Rather than making staff re-pair mid-service, try to
-  // silently restore the SAME device a few times before giving up.
+  bbBtLog('disconnected after ' + Math.round(life) + 's');
+  // Printers that hang up within seconds would loop connect/drop forever and
+  // stay busy for every other route. After two such drops, wait for a print.
+  if (life < 20) _btQuickDrops++; else _btQuickDrops = 0;
+  if (_btQuickDrops >= 2) {
+    btSetUI('', (btDevice && btDevice.name) || 'Printer', '💤 Print dabate hi judega. Na chale to 🔗 Classic BT dabayein');
+    bbBtLog('baar-baar chhoot raha hai — auto-reconnect roka');
+    return;
+  }
   btSetUI('connecting','Reconnecting...','Printer se dobara jud rahe hain...');
-  btAttemptReconnect(3);
+  btAttemptReconnect(3, _btGen);
 }
 
 // Silently re-establishes the GATT link + characteristic for an already
@@ -17081,8 +17146,10 @@ async function btReattachDevice(device) {
   btDevice = device;
   btDevice.removeEventListener('gattserverdisconnected', btDisconnected);
   btDevice.addEventListener('gattserverdisconnected', btDisconnected);
+  var gen = _btGen;
   var server = await device.gatt.connect();
   var wc = await bbFindWritableChar(server);
+  if (gen !== _btGen) { try { device.gatt.disconnect(); } catch(e){} throw new Error('cancelled'); }
   var found = !!wc; if (wc) btChar = wc;
   if(!found) throw new Error('Writable characteristic nahi mili');
   btConnected = true; btMode = 'ble'; _btConnAt = Date.now();
@@ -17090,14 +17157,15 @@ async function btReattachDevice(device) {
   return true;
 }
 
-async function btAttemptReconnect(triesLeft) {
-  if(!btDevice || btConnected) return;
+async function btAttemptReconnect(triesLeft, gen) {
+  if(!btDevice || btConnected || btMode !== 'ble' || gen !== _btGen) return;
   try {
     await btReattachDevice(btDevice);
     toast('🖨️ Printer dobara connect ho gaya','#00A878');
   } catch(e) {
+    if (gen !== _btGen) return;
     if(triesLeft > 1) {
-      setTimeout(function(){ btAttemptReconnect(triesLeft-1); }, 2500);
+      setTimeout(function(){ btAttemptReconnect(triesLeft-1, gen); }, 2500);
     } else {
       // Keep btDevice: the next print silently re-joins it (bbBtEnsureConnected).
       btSetUI('', (btDevice && btDevice.name) || 'Printer', '💤 Printer so gaya — print dabate hi apne aap judega');
@@ -17116,6 +17184,8 @@ async function btAttemptReconnect(triesLeft) {
 // prompt instead of silently failing and looking broken.
 async function btAutoReconnectOnStartup() {
   try { if (await bbSerialAutoReconnect()) return; } catch(e){}
+  var lastMode = null; try { lastMode = localStorage.getItem('bb-bt-mode'); } catch(e){}
+  if (lastMode === 'serial' || lastMode === 'usb') { showPrinterReconnectPrompt(localStorage.getItem('bb-bt-printer'), lastMode); return; }
   if(!('bluetooth' in navigator)) return;
   var savedId = null, savedName = null;
   try {
@@ -17145,7 +17215,7 @@ async function btAutoReconnectOnStartup() {
 
 // A small, dismissible prompt so reconnecting after an app restart is ONE
 // tap from wherever the user already is.
-function showPrinterReconnectPrompt(savedName) {
+function showPrinterReconnectPrompt(savedName, mode) {
   if (document.getElementById('bt-reconnect-bar')) return;
   var bar = document.createElement('div');
   bar.id = 'bt-reconnect-bar';
@@ -17153,7 +17223,7 @@ function showPrinterReconnectPrompt(savedName) {
   bar.innerHTML =
     '<span style="font-size:1.2rem">🖨️</span>'
     + '<span style="flex:1">Printer <b>' + esc(savedName || '') + '</b> connect karein?</span>'
-    + '<button style="background:#00A878;color:#fff;border:none;border-radius:10px;padding:8px 14px;font-weight:800;cursor:pointer" onclick="dismissPrinterReconnectPrompt();btConnect()">Connect</button>'
+    + '<button style="background:#00A878;color:#fff;border:none;border-radius:10px;padding:8px 14px;font-weight:800;cursor:pointer" onclick="dismissPrinterReconnectPrompt();' + (mode === 'serial' ? 'btConnectSerial()' : mode === 'usb' ? 'btConnectUsb()' : 'btConnect()') + '">Connect</button>'
     + '<button style="background:rgba(255,255,255,0.15);color:#fff;border:none;border-radius:10px;width:30px;height:30px;cursor:pointer" onclick="dismissPrinterReconnectPrompt()">✕</button>';
   document.body.appendChild(bar);
   // Auto-hide after a while so it never becomes permanent clutter.
@@ -17217,7 +17287,7 @@ function bbBtAvailable(){
   if (btConnected) return true;
   if (btMode === 'ble' && btDevice && btDevice.gatt) return true;
   if (btMode === 'usb' && bbUsb && bbUsb.dev) return true;
-  if (btMode === 'serial' && bbSerial && bbSerial.port) return true;
+  if (btMode === 'serial') return true;
   return false;
 }
 var _btWaking = null;
@@ -17252,7 +17322,7 @@ async function btSend(data) {
       toast('❌ Printer se connection nahi bana — printer ON karke Connect dabayein','#FF6B35'); return false;
     }
   }
-  try { var okSend = await btSendChunks(data, btChunk); bbBtLog('print ok: ' + data.length + ' bytes'); return okSend; }
+  try { var okSend = await btSendChunks(data, btChunk); _btQuickDrops = 0; bbBtLog('print ok: ' + data.length + ' bytes'); return okSend; }
   catch (e1) {
     if (btChunk > 20) {
       // Many cheap BLE printers take max 20 bytes per packet — retry smaller and remember it.
@@ -17261,7 +17331,7 @@ async function btSend(data) {
     }
     bbBtLog('print fail: ' + ((e1 && e1.name) || '') + ' ' + ((e1 && e1.message) || e1));
     // Link may have dropped mid-print: re-join once and resend.
-    if (btMode === 'ble' && btDevice) {
+    if ((btMode === 'ble' && btDevice) || btMode === 'serial' || btMode === 'usb') {
       btConnected = false;
       try { if (await bbBtEnsureConnected()) { await btSendChunks(data, Math.min(btChunk, 20)); bbBtLog('print ok after re-join'); return true; } } catch (e3) { e1 = e3; }
     }
