@@ -1243,7 +1243,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.24-1</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.24-2</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -5836,7 +5836,7 @@ function bbSetSectionPrinter(sec, val){
 // is used when it is connected, otherwise the normal (browser) print.
 function bbPrintBillAuto(orderId) {
   var mode = getPrinterMode(bbOrderTid(orderId));
-  if (mode !== 'bt' && mode !== 'normal') mode = (typeof btConnected !== 'undefined' && btConnected) ? 'bt' : 'normal';
+  if (mode !== 'bt' && mode !== 'normal') mode = bbBtAvailable() ? 'bt' : 'normal';
   if (mode === 'bt') btPrintBill(orderId); else printBill(orderId);
 }
 
@@ -7862,13 +7862,13 @@ function sendKOTRound(forceMode) {
   createKitchenTicket(newItems, roundNum);
 
   if (mode === 'bt') {
-    if (typeof btConnected !== 'undefined' && btConnected) printKOTRoundViaBT(newItems, roundNum);
+    if (bbBtAvailable()) printKOTRoundViaBT(newItems, roundNum);
     else toast('Bluetooth printer connect nahi hai! Settings mein connect karein.', '#FF6B35');
   } else if (mode === 'normal') {
     printKOTRoundViaOverlay(newItems, roundNum);
   } else {
     // 'both' — try BT if connected, else fall back to normal print
-    if (typeof btConnected !== 'undefined' && btConnected) printKOTRoundViaBT(newItems, roundNum);
+    if (bbBtAvailable()) printKOTRoundViaBT(newItems, roundNum);
     else printKOTRoundViaOverlay(newItems, roundNum);
   }
 
@@ -7986,7 +7986,7 @@ function reprintKotRound(roundNum, mode) {
   if (!h) { toast('Yeh round nahi mila.', '#FF6B35'); return; }
   closeModal();
   if (mode === 'bt') {
-    if (typeof btConnected !== 'undefined' && btConnected) printKOTRoundViaBT(h.items, h.round);
+    if (bbBtAvailable()) printKOTRoundViaBT(h.items, h.round);
     else toast('Bluetooth printer connect nahi hai!', '#FF6B35');
   } else {
     printKOTRoundViaOverlay(h.items, h.round);
@@ -8143,7 +8143,7 @@ function printKotEditSlip(changes, reason) {
   sections.push({ left: true, line: true });
   sections.push({ left: true, text: 'Reason: ' + reason });
 
-  if (typeof btConnected !== 'undefined' && btConnected) {
+  if (bbBtAvailable()) {
     try {
       btSend(btBuild(sections));
     } catch (e) {
@@ -8584,7 +8584,7 @@ function bbCartBarKOT(){
   if (!order.items.length) { toast('Pehle items add karein!', '#FF6B35'); return; }
   _bbCartSheetOpen = false;
   var mode = getPrinterMode();
-  if (mode !== 'bt' && mode !== 'normal') mode = (typeof btConnected !== 'undefined' && btConnected) ? 'bt' : 'normal';
+  if (mode !== 'bt' && mode !== 'normal') mode = bbBtAvailable() ? 'bt' : 'normal';
   sendKOTRound(mode);
 }
 function bbCartBarBill(){
@@ -17022,6 +17022,7 @@ async function btConnect() {
     });
 
     btDevice.addEventListener('gattserverdisconnected', btDisconnected);
+    bbBtLog('picked: ' + (btDevice.name || '(no name)'));
     var server = null, connErr = null;
     for (var tryN = 0; tryN < 3 && !server; tryN++) {
       try { server = await btDevice.gatt.connect(); }
@@ -17029,8 +17030,11 @@ async function btConnect() {
     }
     if (!server) throw connErr || new Error('GATT connect nahi hua');
     btSetUI('connecting', btDevice.name||'Printer','Getting service...');
+    bbBtLog('GATT connected');
     var wc = await bbFindWritableChar(server);
     var found = !!wc; if (wc) btChar = wc;
+    bbBtLog('services: ' + (_btLastServices.join(',') || '(known pair)') + ' → char ' + (wc ? bbShortUuid(wc.uuid) + (wc.properties.writeWithoutResponse ? ' [wnr]' : ' [w]') : 'NONE'));
+    _btConnAt = Date.now();
 
     // Last resort — use first available char
     if(!found) throw new Error('Koi writable characteristic nahi mili. Yeh printer ESC/POS support karta hai?');
@@ -17051,6 +17055,7 @@ async function btConnect() {
     else if(err.name==='SecurityError') { btSetUI('error','Permission denied','HTTPS required'); toast('❌ HTTPS chahiye!','#FF6B35'); }
     else {
       var why = btFriendlyError(err);
+      bbBtLog('connect error: ' + (err && err.name) + ' ' + (err && err.message));
       btSetUI('error','Connect nahi hua', why); toast('❌ ' + why,'#FF6B35');
       try { if (btDevice && btDevice.gatt && btDevice.gatt.connected) btDevice.gatt.disconnect(); } catch (e3) {}
       try { showBtConnectHelp(why + (err && err.name ? ' [' + err.name + ']' : '')); } catch (e2) {}
@@ -17058,8 +17063,10 @@ async function btConnect() {
   }
 }
 
+var _btConnAt = 0;
 function btDisconnected() {
   btConnected=false; btChar=null;
+  bbBtLog('disconnected' + (_btConnAt ? ' after ' + Math.round((Date.now() - _btConnAt) / 1000) + 's' : ''));
   // Thermal printers routinely drop the link when they sleep or go briefly
   // out of range. Rather than making staff re-pair mid-service, try to
   // silently restore the SAME device a few times before giving up.
@@ -17078,7 +17085,7 @@ async function btReattachDevice(device) {
   var wc = await bbFindWritableChar(server);
   var found = !!wc; if (wc) btChar = wc;
   if(!found) throw new Error('Writable characteristic nahi mili');
-  btConnected = true; btMode = 'ble';
+  btConnected = true; btMode = 'ble'; _btConnAt = Date.now();
   btSetUI('connected', device.name||'Printer Connected','✅ Ready to print!');
   return true;
 }
@@ -17092,8 +17099,9 @@ async function btAttemptReconnect(triesLeft) {
     if(triesLeft > 1) {
       setTimeout(function(){ btAttemptReconnect(triesLeft-1); }, 2500);
     } else {
-      btSetUI('error','Disconnected','Tap Connect to reconnect');
-      toast('Printer disconnected','#FF6B35');
+      // Keep btDevice: the next print silently re-joins it (bbBtEnsureConnected).
+      btSetUI('', (btDevice && btDevice.name) || 'Printer', '💤 Printer so gaya — print dabate hi apne aap judega');
+      bbBtLog('auto-reconnect band; next print par judega');
     }
   }
 }
@@ -17185,16 +17193,77 @@ async function btDisconnect() {
   toast('Printer disconnected');
 }
 
+// ── Printer log (Printer modal → 🔍 Printer Log) — what happened, when ──
+var bbBtLogArr = [];
+try { bbBtLogArr = JSON.parse(localStorage.getItem('bb-bt-log') || '[]') || []; } catch(e){ bbBtLogArr = []; }
+function bbBtLog(msg){
+  var d = new Date(), t = String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0') + ':' + String(d.getSeconds()).padStart(2,'0');
+  bbBtLogArr.push(t + '  ' + msg); if (bbBtLogArr.length > 60) bbBtLogArr = bbBtLogArr.slice(-60);
+  try { localStorage.setItem('bb-bt-log', JSON.stringify(bbBtLogArr)); } catch(e){}
+}
+function showBtLog(){
+  var info = [navigator.userAgent.replace(/^Mozilla\/5\.0 /,''), 'Mode: ' + btMode + ' · Connected: ' + (btConnected ? 'yes' : 'no') + ' · Chunk: ' + btChunk,
+    'Printer: ' + ((btDevice && btDevice.name) || (bbSerial && bbSerial.name) || '-'), 'Char: ' + ((btChar && btChar.uuid) || '-'), 'Services: ' + (_btLastServices.join(', ') || '-')];
+  document.getElementById('modal-body').innerHTML = '<div class="modal-handle"></div><div class="modal-title">🔍 Printer Log</div>'
+    + '<div style="font-size:0.72rem;color:#6B7A99;margin-bottom:6px">Printer na chale to is screen ka screenshot support ko bhejein.</div>'
+    + '<pre style="background:#0F172A;color:#E2E8F0;border-radius:10px;padding:10px;font-size:0.66rem;line-height:1.5;white-space:pre-wrap;word-break:break-word;max-height:55vh;overflow:auto">' + esc(info.join('\n') + '\n──────────\n' + (bbBtLogArr.slice().reverse().join('\n') || '(khaali)')) + '</pre>'
+    + '<div style="display:flex;gap:8px;margin-top:8px"><button class="btn btn-outline" style="flex:1" onclick="bbBtLogArr=[];try{localStorage.removeItem(\'bb-bt-log\')}catch(e){};showBtLog()">🗑 Clear</button><button class="btn btn-primary" style="flex:1" onclick="closeModal()">Band Karein</button></div>';
+  openModal();
+}
+// True when this device has a printer it can print to right now OR can
+// silently re-join (portable printers drop Bluetooth when idle to save battery).
+function bbBtAvailable(){
+  if (typeof btConnected === 'undefined') return false;
+  if (btConnected) return true;
+  if (btMode === 'ble' && btDevice && btDevice.gatt) return true;
+  if (btMode === 'usb' && bbUsb && bbUsb.dev) return true;
+  if (btMode === 'serial' && bbSerial && bbSerial.port) return true;
+  return false;
+}
+var _btWaking = null;
+async function bbBtEnsureConnected(){
+  if (btConnected && btChar) return true;
+  if (_btWaking) return _btWaking;
+  _btWaking = (async function(){
+    try {
+      if (btMode === 'usb') return await bbUsbAutoReconnect();
+      if (btMode === 'serial') return await bbSerialAutoReconnect();
+      if (!btDevice || !btDevice.gatt) return false;
+      btSetUI('connecting', btDevice.name || 'Printer', 'Printer jaga rahe hain...');
+      for (var t = 1; t <= 3; t++) {
+        try { await btReattachDevice(btDevice); bbBtLog('wake: reconnected (try ' + t + ')'); return true; }
+        catch (e) { bbBtLog('wake try ' + t + ' fail: ' + ((e && e.name) || '') + ' ' + ((e && e.message) || e)); await new Promise(function(r){ setTimeout(r, 900 * t); }); }
+      }
+      return false;
+    } finally { setTimeout(function(){ _btWaking = null; }, 0); }
+  })();
+  return _btWaking;
+}
+
 var btChunk = 64;
 try { btChunk = parseInt(localStorage.getItem('bb-bt-chunk') || '64') || 64; } catch(e){}
 async function btSend(data) {
-  if(!btConnected||!btChar) { toast('❌ Printer connect nahi hai!','#FF6B35'); return false; }
-  try { return await btSendChunks(data, btChunk); }
+  if (!btConnected || !btChar) {
+    var woke = false;
+    try { woke = await bbBtEnsureConnected(); } catch (e) {}
+    if (!woke) {
+      bbBtLog('print: printer nahi juda');
+      btSetUI('error', 'Printer nahi juda', 'Printer ON hai? Connect dabayein');
+      toast('❌ Printer se connection nahi bana — printer ON karke Connect dabayein','#FF6B35'); return false;
+    }
+  }
+  try { var okSend = await btSendChunks(data, btChunk); bbBtLog('print ok: ' + data.length + ' bytes'); return okSend; }
   catch (e1) {
     if (btChunk > 20) {
       // Many cheap BLE printers take max 20 bytes per packet — retry smaller and remember it.
       try { btChunk = 20; localStorage.setItem('bb-bt-chunk', '20'); } catch(e){}
       try { return await btSendChunks(data, 20); } catch (e2) { e1 = e2; }
+    }
+    bbBtLog('print fail: ' + ((e1 && e1.name) || '') + ' ' + ((e1 && e1.message) || e1));
+    // Link may have dropped mid-print: re-join once and resend.
+    if (btMode === 'ble' && btDevice) {
+      btConnected = false;
+      try { if (await bbBtEnsureConnected()) { await btSendChunks(data, Math.min(btChunk, 20)); bbBtLog('print ok after re-join'); return true; } } catch (e3) { e1 = e3; }
     }
     toast('Print failed: '+e1.message,'#FF6B35');
     btConnected=false;
@@ -17298,6 +17367,7 @@ function showPrinterModal() {
     + '<select class="bt-paper-sel" id="pr-paper" onchange="setPrintPrefs()"><option value="58">58mm</option><option value="80">80mm</option><option value="a4">A4 / Normal</option></select>'
     + '<select class="bt-paper-sel" id="pr-fs" onchange="setPrintPrefs()"><option value="12">Font: Normal</option><option value="14">Font: Large</option><option value="16">Font: X-Large</option><option value="18">Font: XX-Large</option></select></div>'
     + '</div>'
+    + '<button class="btn btn-sm btn-full" style="background:#334155;color:#fff;margin-bottom:8px" onclick="showBtLog()">🔍 Printer Log</button>'
     + '<button class="btn btn-outline btn-full" onclick="closeModal()">Close</button>';
   openModal(); syncPrintPrefsUi();
 }
