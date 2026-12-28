@@ -1243,7 +1243,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.28-1</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.28-3</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -3160,12 +3160,54 @@ var BUCKETED = {
   purchases:  { col: 'purchaseMonths', date: 'date',    newestFirst: true,  refresh: function(){ refreshIfActive('purchases', renderPurchasesPage); } },
   hotelStays: { col: 'stayMonths',     date: 'checkIn', newestFirst: true,  refresh: function(){ if (typeof htRefresh === 'function') htRefresh(); } }
 };
-// Rollout safety: until this date the old single document is ALSO kept
-// updated, so devices still running the previous app version keep working.
-var BB_LEGACY_COMPAT_UNTIL = '2026-12-15';
-function bbLegacyCompat(){ return new Date().toISOString().slice(0, 10) < BB_LEGACY_COMPAT_UNTIL; }
 var BB_BUCKET_MAX_BYTES = 600000; // stay well under Firestore's 1 MiB per document
-var _bucketSig = {}, _bucketData = {}, _bucketReady = {}, _bucketMigrate = {};
+// _bucketData = last known cloud copy; _bucketBase = item -> hash of that copy,
+// kept across restarts so an entry saved here but not yet uploaded is never
+// mistaken for one deleted elsewhere (and the other way round).
+var _bucketData = {}, _bucketReady = {}, _bucketBase = {};
+var BB_BUCKET_SINCE = Date.parse('2026-12-14T00:00:00Z');
+function bbHash(str){
+  var h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (var i = 0; i < str.length; i++) { var c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+function bbItemHash(it){ return bbHash(bbCanon(it)); }
+function bbBaseKey(key){ return 'bb-bucket-base-' + restaurantId + '-' + key; }
+function bbLoadBase(key){
+  if (_bucketBase[key] === undefined) { _bucketBase[key] = null; try { _bucketBase[key] = JSON.parse(localStorage.getItem(bbBaseKey(key)) || 'null'); } catch(e) {} }
+  return _bucketBase[key];
+}
+function bbSetBase(key, items){
+  var m = {}; items.forEach(function(it){ m[bbItemKey(it)] = bbItemHash(it); });
+  _bucketBase[key] = m; try { localStorage.setItem(bbBaseKey(key), JSON.stringify(m)); } catch(e) {}
+}
+function bbCloudItems(key){
+  var all = [], seen = {}, D = _bucketData[key] || {};
+  Object.keys(D).sort().forEach(function(id){ (D[id] || []).forEach(function(it){ var k = bbItemKey(it); if (!seen[k]) { seen[k] = 1; all.push(it); } }); });
+  return all;
+}
+// Three-way merge: what THIS device added / changed / deleted since the last
+// cloud copy wins for those items; everything else follows the cloud.
+function bbMergeBucket(base, local, remote, elsewhere){
+  var L = {}, R = {}, out = [];
+  local.forEach(function(x){ L[bbItemKey(x)] = x; });
+  remote.forEach(function(r){
+    var k = bbItemKey(r); R[k] = 1;
+    if (k in L) { out.push(base && base[k] !== bbItemHash(L[k]) ? L[k] : r); return; }
+    if (base && base[k] === bbItemHash(r)) return;            // deleted here
+    out.push(r);
+  });
+  local.forEach(function(l){
+    var k = bbItemKey(l); if (R[k]) return;
+    if (elsewhere && elsewhere[k]) { out.push(l); return; }     // only moved to another chunk
+    if (base) { if (base[k] === bbItemHash(l)) return; }        // deleted in the cloud, untouched here
+    else if (!(parseInt(String(l.id || '').slice(0, 8), 36) >= BB_BUCKET_SINCE)) return;  // no history yet: keep only recent entries
+    out.push(l);
+  });
+  return out;
+}
 function bbItemKey(it){ return (it && it.id) ? String(it.id) : JSON.stringify(it); }
 function bbMonthOf(it, field){ var d = String((it && it[field]) || ''); return /^\d{4}-\d{2}/.test(d) ? d.slice(0, 7) : 'undated'; }
 // month -> [chunk docs]; chunk ids: YYYY-MM, YYYY-MM_2, ...
@@ -3183,74 +3225,95 @@ function bbBuildBuckets(key){
   });
   return out;
 }
-// Rebuild the in-memory array from cloud month docs, keeping this device's
-// existing order and placing new items the way the app itself would.
-function bbRebuildFromBuckets(key){
-  var cfg = BUCKETED[key], all = [], seen = {};
-  Object.keys(_bucketData[key] || {}).sort().forEach(function(id){ (_bucketData[key][id] || []).forEach(function(it){ var k = bbItemKey(it); if (!seen[k]) { seen[k] = 1; all.push(it); } }); });
-  var pos = {}; (db[key] || []).forEach(function(it, i){ pos[bbItemKey(it)] = i; });
+// Arrange merged items: keep this device's existing order, place new items the
+// way the app itself would.
+function bbArrangeBucket(key, all){
+  var cfg = BUCKETED[key], pos = {}; (db[key] || []).forEach(function(it, i){ pos[bbItemKey(it)] = i; });
   var known = all.filter(function(it){ return bbItemKey(it) in pos; }).sort(function(a, b){ return pos[bbItemKey(a)] - pos[bbItemKey(b)]; });
   var fresh = all.filter(function(it){ return !(bbItemKey(it) in pos); }).sort(function(a, b){
     var da = String(a[cfg.date] || ''), dbb = String(b[cfg.date] || ''); return cfg.newestFirst ? (dbb < da ? -1 : dbb > da ? 1 : 0) : (da < dbb ? -1 : da > dbb ? 1 : 0); });
   return cfg.newestFirst ? fresh.concat(known) : known.concat(fresh);
 }
+function bbBucketSig(items){ return (items || []).map(function(it){ return bbItemKey(it) + '=' + bbItemHash(it); }).sort().join('|'); }
+// Cloud copy changed (listener or our own upload): fold it into this device's list.
+function bbAdoptBuckets(key){
+  var cloud = bbCloudItems(key), next = bbArrangeBucket(key, bbMergeBucket(bbLoadBase(key), db[key] || [], cloud));
+  bbSetBase(key, cloud);
+  if (JSON.stringify(next) !== JSON.stringify(db[key] || [])) { db[key] = next; persistLocalOnly(); try { BUCKETED[key].refresh(); } catch (e) {} }
+  if (bbBucketSig(next) !== bbBucketSig(cloud)) scheduleSharedDataPush();   // something here still has to go up
+}
+function bbBucketRef(restRef, key, id){ return BUCKETED[key].single ? restRef.collection('meta').doc(key) : restRef.collection(BUCKETED[key].col).doc(id); }
 function bbPushBuckets(restRef, key, promises){
   if (!_bucketReady[key]) return;            // never write before we've seen the cloud copy
-  var cfg = BUCKETED[key], built = bbBuildBuckets(key), sig = _bucketSig[key] = _bucketSig[key] || {};
-  var ids = {}; Object.keys(built).forEach(function(id){ ids[id] = 1; }); Object.keys(sig).forEach(function(id){ ids[id] = 1; });
-  Object.keys(ids).forEach(function(id){
-    var items = built[id] || [], j = JSON.stringify(items);
-    if (sig[id] === j) return;
-    if (!built[id] && sig[id] === '[]') return;
-    sig[id] = j;
-    promises.push(restRef.collection(cfg.col).doc(id).set({ items: items, _updatedAt: new Date().toISOString() }));
-  });
+  var built = BUCKETED[key].single ? { _one: (db[key] || []).slice() } : bbBuildBuckets(key), data = _bucketData[key] = _bucketData[key] || {};
+  var ids = {}; Object.keys(built).forEach(function(id){ ids[id] = 1; }); Object.keys(data).forEach(function(id){ ids[id] = 1; });
+  var todo = Object.keys(ids).filter(function(id){ return bbBucketSig(built[id]) !== bbBucketSig(data[id]); });
+  if (!todo.length) return;
+  var base = bbLoadBase(key);
+  // One after another; each is a transaction that merges with whatever is in
+  // the cloud right now, so no device can overwrite another device's entries.
+  promises.push((async function(){
+    var done = {};
+    for (var i = 0; i < todo.length; i++) {
+      var id = todo[i], local = JSON.parse(JSON.stringify(built[id] || [])), elsewhere = {}, merged = null;
+      Object.keys(data).forEach(function(o){ if (o !== id) (data[o] || []).forEach(function(it){ elsewhere[bbItemKey(it)] = 1; }); });
+      var ref = bbBucketRef(restRef, key, id);
+      await firestoreDb.runTransaction(async function(tx){
+        var snap = await tx.get(ref), d = snap.exists && snap.data(), remote = d && Array.isArray(d.items) ? d.items : [];
+        merged = bbMergeBucket(base || {}, local, remote, elsewhere);
+        tx.set(ref, { items: merged, _writer: 'v3', _updatedAt: new Date().toISOString() }, { merge: true });
+      });
+      done[id] = merged;
+    }
+    Object.keys(done).forEach(function(id){ _bucketData[key][id] = done[id]; });
+    bbAdoptBuckets(key);
+  })().catch(function(e){ if (bbBucketDenied(key, e)) return; throw e; }));
+}
+// Month documents not allowed by this project's Firestore rules: keep using the
+// old single document (merged the same way) instead of losing entries.
+function bbBucketDenied(key, e){
+  if (!/permission/i.test(String((e && e.code) || '') + ' ' + String((e && e.message) || '')) || BUCKETED[key].single) return false;
+  BUCKETED[key].single = true; _bucketReady[key] = false; _bucketData[key] = {};
+  console.log('Month storage not allowed for ' + key + ' — using single document');
+  listenToBucketSync(key);
+  return true;
 }
 function listenToBucketSync(key){
   if (!isFirebaseReady || !firestoreDb || !restaurantId) return;
-  var cfg = BUCKETED[key];
-  var ref = firestoreDb.collection('restaurants').doc(restaurantId).collection(cfg.col);
-  var unsub = ref.onSnapshot(function(snap){
-    var data = _bucketData[key] = _bucketData[key] || {}, sig = _bucketSig[key] = _bucketSig[key] || {};
+  var cfg = BUCKETED[key], restRef = firestoreDb.collection('restaurants').doc(restaurantId);
+  if (cfg.single) {
+    cloudListeners.push(restRef.collection('meta').doc(key).onSnapshot(function(doc){
+      if (doc.metadata && doc.metadata.fromCache && !_bucketReady[key]) return;
+      _bucketReady[key] = true;
+      _bucketData[key] = { _one: (doc.exists && (doc.data() || {}).items) || [] };
+      bbAdoptBuckets(key);
+    }, function(err){ console.log('Single-doc sync error (' + key + '):', err); }));
+    return;
+  }
+  var unsub = restRef.collection(cfg.col).onSnapshot(async function(snap){
+    var data = _bucketData[key] = _bucketData[key] || {};
     snap.docChanges().forEach(function(ch){
-      if (ch.type === 'removed') { delete data[ch.doc.id]; delete sig[ch.doc.id]; return; }
-      var items = (ch.doc.data() || {}).items || [];
-      data[ch.doc.id] = items; sig[ch.doc.id] = JSON.stringify(items);
+      if (ch.type === 'removed') { delete data[ch.doc.id]; return; }
+      data[ch.doc.id] = (ch.doc.data() || {}).items || [];
     });
     if (snap.metadata && snap.metadata.fromCache && !_bucketReady[key]) return; // wait for the server's answer
     var first = !_bucketReady[key];
-    _bucketReady[key] = true;
     if (first && snap.empty) {
-      // First run after the upgrade: copy existing history into month docs.
+      // No month docs yet: bring in the old single document's history once.
+      try {
+        var od = await restRef.collection('meta').doc(key).get(), have = {};
+        (db[key] || []).forEach(function(it){ have[bbItemKey(it)] = 1; });
+        var add = ((od.exists && (od.data() || {}).items) || []).filter(function(it){ return !have[bbItemKey(it)]; });
+        if (add.length) db[key] = bbArrangeBucket(key, (db[key] || []).concat(add));
+      } catch (eOld) { return; }
+      _bucketBase[key] = {};                 // cloud is empty: everything here is new to it
       if (key === 'hotelStays') htMaskExistingIds();
-      if ((db[key] || []).length) { _bucketMigrate[key] = true; pushSharedDataToCloud(); }
-      return;
     }
-    if (key === 'hotelStays' && first) setTimeout(htMaskExistingIds, 500);
-    var rebuilt = bbRebuildFromBuckets(key);
-    if (JSON.stringify(rebuilt) === JSON.stringify(db[key] || [])) return;
-    db[key] = rebuilt;
-    _lastPushedSnapshot[key] = JSON.stringify(rebuilt);
-    persistLocalOnly();
-    try { cfg.refresh(); } catch (e) {}
-  }, function(err){ console.log('Bucket sync error (' + key + '):', err); });
-  cloudListeners.push(unsub);
-}
-// Old single-document listener: only needed while older app versions may
-// still write there. Our own writes carry _writer:'v2' and are ignored.
-function listenToLegacyBucketDoc(key){
-  if (!isFirebaseReady || !firestoreDb || !restaurantId || !bbLegacyCompat()) return;
-  var ref = firestoreDb.collection('restaurants').doc(restaurantId).collection('meta').doc(key);
-  var unsub = ref.onSnapshot(function(doc){
-    if (!doc.exists) return;
-    var d = doc.data() || {};
-    if (!d.items || d._writer === 'v2') return;
-    if (JSON.stringify(d.items) === JSON.stringify(db[key] || [])) return;
-    db[key] = d.items;                       // an older device changed it: adopt, then re-bucket
-    persistLocalOnly();
-    try { BUCKETED[key].refresh(); } catch (e) {}
-    scheduleSharedDataPush();
-  }, function(){});
+    _bucketReady[key] = true;
+    if (key === 'hotelStays' && first && !snap.empty) setTimeout(htMaskExistingIds, 500);
+    bbAdoptBuckets(key);
+    if (first) { try { cfg.refresh(); } catch (e) {} }
+  }, function(err){ if (!bbBucketDenied(key, err)) console.log('Bucket sync error (' + key + '):', err); });
   cloudListeners.push(unsub);
 }
 
@@ -3276,14 +3339,6 @@ async function pushSharedDataToCloud() {
       // device (e.g. an Owner setting a staff PIN elsewhere).
       if (BUCKETED[key]) {
         bbPushBuckets(restRef, key, pushPromises);
-        if (_lastPushedSnapshot[key] === json && !_bucketMigrate[key]) return;
-        _bucketMigrate[key] = false;
-        _lastPushedSnapshot[key] = json;
-        // Old single doc kept in step only during the rollout window (and only
-        // while it still fits); failure here never blocks the month docs.
-        if (bbLegacyCompat() && json.length < 900000) {
-          pushPromises.push(restRef.collection('meta').doc(key).set({ items: collections[key], _writer: 'v2', _updatedAt: new Date().toISOString() }, { merge: true }).catch(function(){}));
-        }
         return;
       }
       if (_lastPushedSnapshot[key] === json) return;
@@ -3382,12 +3437,10 @@ function listenToRoomsSync() {
 
 function listenToExpensesSync() {
   listenToBucketSync('expenses');
-  listenToLegacyBucketDoc('expenses');
 }
 
 function listenToPurchasesSync() {
   listenToBucketSync('purchases');
-  listenToLegacyBucketDoc('purchases');
 }
 
 function listenToRecipesSync() {
@@ -3420,7 +3473,6 @@ function listenToStaffSync() {
 
 function listenToHotelSync() {
   listenToBucketSync('hotelStays');
-  listenToLegacyBucketDoc('hotelStays');
 }
 
 function listenToBanquetSync() {
@@ -3550,7 +3602,7 @@ function listenToCustomersSync() {
 function bbResetSeenKey(){ return 'bb-reset-seen-' + restaurantId; }
 function bbClearBucketed(key){
   db[key] = [];
-  try { if (_bucketData[key]) _bucketData[key] = {}; if (_bucketSig[key]) _bucketSig[key] = {}; } catch(e) {}
+  try { if (_bucketData[key]) _bucketData[key] = {}; bbSetBase(key, []); } catch(e) {}
   _lastPushedSnapshot[key] = '[]';
 }
 function bbApplyResetSignal(sig, fromHydrate){
@@ -3604,7 +3656,9 @@ function listenToResetSignal(){
 async function hydrateAllFromCloud() {
   if (!isFirebaseReady || !firestoreDb || !restaurantId) { hasHydratedFromCloud = true; return; }
   var restRef = firestoreDb.collection('restaurants').doc(restaurantId);
-  var metaKeys = ['tables','rooms','expenses','purchases','inventory','staff','menu','banquetBookings','banquetMenu','recipes','hotelStays'];
+  // expenses / purchases / hotelStays are NOT pulled here: their old single
+  // documents are frozen; listenToBucketSync() loads the live month documents.
+  var metaKeys = ['tables','rooms','inventory','staff','menu','banquetBookings','banquetMenu','recipes'];
   var maxAttempts = 3;
   // Admin data reset: clean stale local records BEFORE pulling cloud data.
   try {
@@ -3626,15 +3680,12 @@ async function hydrateAllFromCloud() {
           if (data && data.items) {
             if (key === 'tables') db.tables = data.items;
             else if (key === 'rooms') db.rooms = data.items;
-            else if (key === 'expenses') db.expenses = data.items;
-            else if (key === 'purchases') db.purchases = data.items;
             else if (key === 'inventory') db.inventory = data.items;
             else if (key === 'staff') db.staff = data.items;
             else if (key === 'menu') db.menu = data.items;
             else if (key === 'banquetBookings') db.banquetBookings = data.items;
             else if (key === 'banquetMenu') db.banquetMenu = data.items;
             else if (key === 'recipes') db.recipes = data.items;
-            else if (key === 'hotelStays') db.hotelStays = data.items;
             if (key !== 'menu' && key !== 'banquetMenu') _lastPushedSnapshot[key] = JSON.stringify(data.items);
           }
         }
@@ -5220,7 +5271,8 @@ function printBill(orderId){
     + '<tr><td>Subtotal</td><td style="text-align:right">Rs.'+(Number(o.subtotal)||0).toFixed(2)+'</td></tr>'
     + (o.discount?'<tr><td>Discount</td><td style="text-align:right">-Rs.'+(Number(o.discount)||0).toFixed(2)+'</td></tr><tr><td>Taxable Value</td><td style="text-align:right">Rs.'+(((Number(o.subtotal)||0)-(Number(o.discount)||0))).toFixed(2)+'</td></tr>':'')
     + (o.tax?getGSTBreakdown(o).map(function(g){return '<tr><td>'+g.name+' ('+g.pct.toFixed(1).replace(/\.0$/,'')+'%)</td><td style="text-align:right">Rs.'+g.amt.toFixed(2)+'</td></tr>';}).join(''):'')
-    + '<tr style="font-weight:700;font-size:14px"><td>TOTAL</td><td style="text-align:right">Rs.'+(Number(o.total)||0).toFixed(2)+'</td></tr>'
+    + '<tr style="font-weight:700;font-size:14px"><td>TOTAL</td><td style="text-align:right">Rs.'+bbBillTotal(o).toFixed(2)+'</td></tr>'
+    + (Number(o.settleOff)>0?'<tr><td>Settlement</td><td style="text-align:right">-Rs.'+Number(o.settleOff).toFixed(2)+'</td></tr><tr style="font-weight:700"><td>PAID</td><td style="text-align:right">Rs.'+(Number(o.total)||0).toFixed(2)+'</td></tr>':'')
     + '</table>'
     + '<hr>'
     + (o.payment === 'pending' ? bbBillQrHtml(o) : '')
@@ -5452,7 +5504,7 @@ function generateBillPDFBlob(o) {
   var addrLineCount = info.addr ? measureDoc.splitTextToSize(info.addr, 70).length : 0;
   var headerHeight = 10 + (nameLineCount * 5) + (addrLineCount * 4) + (info.phone ? 4 : 0) + (info.gst ? 4 : 0) + (info.fssai ? 4 : 0) + (o.tableName ? 4 : 0) + (info.logo ? 22 : 0) + 15;
   var gstLineCount = o.tax ? (o.gstType === 'igst' ? 1 : 2) : 0;
-  var summaryHeight = 9 + (gstLineCount * 4) + (o.discount ? 4 : 0) + 11;
+  var summaryHeight = 9 + (gstLineCount * 4) + (o.discount ? 4 : 0) + (Number(o.settleOff) > 0 ? 9 : 0) + 11;
   var footerHeight = 16;
   var _pdfQr = (o.payment === 'pending' && bbBillQrOn()) ? bbBillQrImage(o) : null;
   if (_pdfQr) footerHeight += 44;
@@ -5513,7 +5565,12 @@ function generateBillPDFBlob(o) {
   y += 1; doc.setLineWidth(0.4); doc.line(4, y, 76, y); y += 5;
 
   doc.setFontSize(10); doc.setFont(undefined, 'bold');
-  doc.text('TOTAL', 4, y); doc.text(fmtPDF(o.total), 76, y, { align: 'right' }); y += 6;
+  doc.text('TOTAL', 4, y); doc.text(fmtPDF(bbBillTotal(o)), 76, y, { align: 'right' }); y += 6;
+  if (Number(o.settleOff) > 0) {
+    doc.setFontSize(8); doc.setFont(undefined, 'normal');
+    doc.text('Settlement', 4, y - 1); doc.text('-' + fmtPDF(o.settleOff), 76, y - 1, { align: 'right' }); y += 4;
+    doc.setFont(undefined, 'bold'); doc.text('PAID', 4, y - 1); doc.text(fmtPDF(o.total), 76, y - 1, { align: 'right' }); y += 5;
+  }
   doc.setFontSize(7); doc.setFont(undefined, 'normal');
 
   if (_pdfQr) {
@@ -5673,7 +5730,9 @@ function buildBillWhatsAppText(o, custName) {
   if (o.discount) msg += 'Discount: -₹' + (Number(o.discount)||0).toFixed(2) + '\n';
   if (o.discount) msg += 'Taxable Value: ₹' + (((Number(o.subtotal)||0)-(Number(o.discount)||0))).toFixed(2) + '\n';
   if (o.tax) getGSTBreakdown(o).forEach(function(g){ msg += g.name + ' (' + g.pct.toFixed(1).replace(/\.0$/,'') + '%): ₹' + g.amt.toFixed(2) + '\n'; });
-  msg += '*TOTAL: ₹' + o.total.toFixed(2) + '*\n\n';
+  msg += '*TOTAL: ₹' + bbBillTotal(o).toFixed(2) + '*\n';
+  if (Number(o.settleOff) > 0) msg += 'Settlement: -₹' + Number(o.settleOff).toFixed(2) + '\n*PAID: ₹' + o.total.toFixed(2) + '*\n';
+  msg += '\n';
   msg += info.msg || 'Thank you for dining with us! 🙏';
   return msg;
 }
@@ -8464,7 +8523,8 @@ function processReturn(orderId, snapshot, reason) {
   o.subtotal = newSubtotal;
   o.discount = newDisc;
   o.tax = newTax;
-  o.total = newTotal;
+  if (o.settleOff) o.settleOff = bbR2(Math.min(o.settleOff, newTotal));   // settlement stays, only shrinks if the bill became smaller
+  o.total = o.settleOff ? Math.max(0, newTotal - o.settleOff) : newTotal;
   o.returnedAmount = (o.returnedAmount || 0) + returnAmt;
 
   // Direct-sale stock (Pepsi, ice-cream…) goes back on the shelf; recipe
@@ -9346,7 +9406,7 @@ function showBillReceipt(o){
         <div class="bill-row"><span>Subtotal</span><span>${fmt(o.subtotal)}</span></div>
         ${o.discount?`<div class="bill-row"><span>Discount</span><span>-${fmt(o.discount)}</span></div><div class="bill-row"><span>Taxable Value</span><span>${fmt((o.subtotal||0)-(o.discount||0))}</span></div>`:''}
         ${o.tax?getGSTBreakdownHtml(o):''}
-        <div class="bill-total"><span>TOTAL</span><span>${fmt(o.total)}</span></div>
+        <div class="bill-total"><span>TOTAL</span><span>${fmt(bbBillTotal(o))}</span></div>${bbSettleRowsHtml(o)}
       </div>
     </div>
     ${(c&&hasFeature('loyalty'))?`<div class="stamp-card-mini">
@@ -11178,6 +11238,7 @@ function renderSalesReportView(){
   var total=orders.reduce(function(s,o){return s+o.total;},0);
   var tax=orders.reduce(function(s,o){return s+o.tax;},0);
   var disc=orders.reduce(function(s,o){return s+o.discount;},0);
+  var settleOff=orders.reduce(function(s,o){return s+(Number(o.settleOff)||0);},0), settleN=orders.filter(function(o){return Number(o.settleOff)>0;}).length;
   var cash=orders.filter(function(o){return o.payment==='cash';}).length;
   var card=orders.filter(function(o){return o.payment==='card';}).length;
   var other=orders.filter(function(o){return o.payment==='other';}).length;
@@ -11192,7 +11253,7 @@ function renderSalesReportView(){
     var modeIcon = o.payment==='cash'?'💵':o.payment==='card'?'💳':o.payment==='other'?'📱':o.payment==='mixed'?'🔀':'⏳';
     return '<div class="list-row"><div class="list-main"><div class="list-title">'+displayBillNo(o)+(o.tableName?' · '+esc(o.tableName):'')+'</div>'
       + '<div class="list-sub">'+fmtDate(o.date)+' '+fmtTime(o.date)+'</div></div>'
-      + '<div class="list-right"><div style="font-weight:800">'+fmt(o.total)+'</div><div style="font-size:0.7rem;color:#6B7A99">'+modeIcon+' '+(o.payment||'pending').toUpperCase()+'</div></div></div>';
+      + '<div class="list-right"><div style="font-weight:800">'+fmt(o.total)+'</div><div style="font-size:0.7rem;color:#6B7A99">'+modeIcon+' '+(o.payment||'pending').toUpperCase()+'</div>'+(Number(o.settleOff)>0?'<div style="font-size:0.66rem;color:#B45309">Bill '+fmt(bbBillTotal(o))+' · -'+fmt(o.settleOff)+'</div>':'')+'</div></div>';
   }).join('');
 
   document.getElementById('report-content').innerHTML =
@@ -11209,6 +11270,7 @@ function renderSalesReportView(){
     +'<div class="bill-row"><span>📱 Other/QR</span><span><strong>'+other+'</strong> orders</span></div>'
     +'<div class="divider"></div>'
     +'<div class="bill-row"><span>Total Discounts Given</span><span>-'+fmt(disc)+'</span></div>'
+    +(settleN?'<div class="bill-row" style="color:#B45309"><span>Settlement mein kam liya ('+settleN+' bills)</span><span>-'+fmt(settleOff)+'</span></div>':'')
     +'</div></div>'
     +'<div class="card" style="margin-bottom:10px"><div class="card-header"><div class="card-title">🏆 Top Selling Items</div></div><div class="card-body">'
     +(topItems.length?topItems.map(function(it,i){return '<div class="rpx-ti"><span class="rpx-rk'+(i===0?' g':'')+'">'+(i+1)+'</span><span class="n">'+esc(it.name)+'</span><span class="q">'+bbQtyTxt(it.qty)+' pcs</span><b>'+bbRs(it.amt)+'</b></div>';}).join(''):'<div class="empty" style="padding:1rem">No orders in this period.</div>')
@@ -11303,9 +11365,9 @@ function getOrderPaymentBreakup(o) {
 
 function exportSalesExcel(){
   var orders = getPeriodOrders();
-  var headers = ['Order#','Date','Time','Items','Subtotal','Tax','Discount','Total','Payment'];
+  var headers = ['Order#','Date','Time','Items','Subtotal','Tax','Discount','Total','Payment','Settlement Kam Liya'];
   var rows = orders.map(function(o){
-    return [displayBillNo(o), fmtDate(o.date), fmtTime(o.date), o.items.length, o.subtotal, o.tax, o.discount, o.total, o.payment];
+    return [displayBillNo(o), fmtDate(o.date), fmtTime(o.date), o.items.length, o.subtotal, o.tax, o.discount, o.total, o.payment, Number(o.settleOff)||0];
   });
 
   // Any order paid across more than one mode gets an in-workbook hyperlink
@@ -11528,7 +11590,7 @@ function bbGstTxnRows(orders){
     getGSTBreakdown(o).forEach(function(g){ if (g.name === 'CGST') c += g.amt; else if (g.name === 'SGST') sg += g.amt; else if (g.name === 'IGST') ig += g.amt; });
     var rate = (o.taxPct !== undefined && o.taxPct !== null && Number(o.tax) > 0) ? Number(o.taxPct) : orderRate(o);
     return { o:o, bill: displayBillNo(o), date: fmtDate(o.date), time: fmtTime(o.date), party: o.tableName || o.roomName || 'Takeaway',
-      pay: o.payment || '', gross: gross, disc: disc, taxable: taxable, rate: rate, cgst: c, sgst: sg, igst: ig, gst: Number(o.tax) || 0, total: Number(o.total) || 0 };
+      pay: o.payment || '', gross: gross, disc: disc, taxable: taxable, rate: rate, cgst: c, sgst: sg, igst: ig, gst: Number(o.tax) || 0, total: bbBillTotal(o) };
   });
 }
 function bbGstTxnTotals(rows){
@@ -12308,9 +12370,9 @@ function bbReportChartSpecs(type){
 function exportOrdersExcel(){
   if(!checkFeatureAccess('pdf_reports')) return;
   var orders = getPeriodOrders();
-  var headers = ['Order#','Date','Time','Items','Subtotal','Tax','Discount','Total','Payment','Table/Room'];
+  var headers = ['Order#','Date','Time','Items','Subtotal','Tax','Discount','Total','Payment','Table/Room','Settlement Kam Liya'];
   var rows = orders.map(function(o){
-    return [displayBillNo(o), fmtDate(o.date), fmtTime(o.date), o.items.length, o.subtotal, o.tax, o.discount, o.total, o.payment, o.tableName||'Takeaway'];
+    return [displayBillNo(o), fmtDate(o.date), fmtTime(o.date), o.items.length, o.subtotal, o.tax, o.discount, o.total, o.payment, o.tableName||'Takeaway', Number(o.settleOff)||0];
   });
   exportToExcel('Order_History_'+getPeriodLabel().replace(/\s/g,'_'), 'Orders', headers, rows, bbReportChartSpecs('orders'));
 }
@@ -12341,7 +12403,7 @@ function viewOrder(id){
       <div class="bill-row"><span>Subtotal</span><span>${fmt(o.subtotal)}</span></div>
       ${o.tax?getGSTBreakdownHtml(o):''}
       ${o.discount?`<div class="bill-row"><span>Discount</span><span>-${fmt(o.discount)}</span></div>`:''}
-      <div class="bill-total"><span>TOTAL</span><span>${fmt(o.total)}</span></div>
+      <div class="bill-total"><span>TOTAL</span><span>${fmt(bbBillTotal(o))}</span></div>${bbSettleRowsHtml(o)}
     </div></div>
     ${o.returns && o.returns.length ? `<div style="background:#FEF3C7;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:0.75rem;color:#92400E">↩️ ${o.returns.length} item(s) returned so far — Total returned: ${fmt(o.returnedAmount||0)}</div>` : ''}
     <div class="btn-row" style="margin-top:12px">
@@ -13377,18 +13439,66 @@ function showPaymentModeModal(id, kind) {
     '<div class="modal-handle"></div>'
     + '<div class="modal-title">💰 Collect Payment — ' + esc(t.name) + '</div>'
     + billHtml
+    + (o && o.payment === 'pending' ? '<div data-notr style="background:#F0FDF4;border:1.5px solid #86EFAC;border-radius:12px;padding:10px 12px;margin-bottom:12px">'
+      + '<div style="display:flex;align-items:center;gap:10px"><label for="pay-settle" style="flex:1;font-size:0.82rem;font-weight:800;color:#166534">💵 Settlement Amount<div style="font-weight:500;font-size:0.68rem;color:#4B7A5B">Customer ne jitna diya (kam diya ho to yahan badlein)</div></label>'
+      + '<input class="form-inp" id="pay-settle" type="number" inputmode="decimal" min="0" step="0.01" value="' + bbR2(o.total) + '" data-bill="' + bbR2(o.total) + '" oninput="bbSettleHint()" onfocus="this.select()" style="width:120px;text-align:right;font-weight:800;font-size:1.05rem"/></div>'
+      + '<div id="pay-settle-hint" style="font-size:0.76rem;font-weight:700;margin-top:6px;display:none"></div></div>' : '')
     + '<div style="font-size:0.8rem;font-weight:700;color:#6B7A99;margin-bottom:8px">Payment Method Chunein</div>'
     + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px">'
-    + '<button style="padding:14px;background:linear-gradient(135deg,#16A34A,#15803D);color:#fff;border:none;border-radius:12px;font-weight:800;font-size:0.92rem;cursor:pointer" onclick="closeModal();confirmPaymentReceived(\'' + id + '\',\'' + kind + '\',\'cash\')">💵 Cash</button>'
-    + '<button style="padding:14px;background:linear-gradient(135deg,#2563EB,#1D4ED8);color:#fff;border:none;border-radius:12px;font-weight:800;font-size:0.92rem;cursor:pointer" onclick="closeModal();confirmPaymentReceived(\'' + id + '\',\'' + kind + '\',\'card\')">💳 Card</button>'
+    + '<button style="padding:14px;background:linear-gradient(135deg,#16A34A,#15803D);color:#fff;border:none;border-radius:12px;font-weight:800;font-size:0.92rem;cursor:pointer" onclick="bbPayNow(\'' + id + '\',\'' + kind + '\',\'cash\')">💵 Cash</button>'
+    + '<button style="padding:14px;background:linear-gradient(135deg,#2563EB,#1D4ED8);color:#fff;border:none;border-radius:12px;font-weight:800;font-size:0.92rem;cursor:pointer" onclick="bbPayNow(\'' + id + '\',\'' + kind + '\',\'card\')">💳 Card</button>'
     + '</div>'
-    + '<button style="width:100%;padding:12px;background:linear-gradient(135deg,#7C3AED,#6D28D9);color:#fff;border:none;border-radius:12px;font-weight:800;font-size:0.9rem;cursor:pointer;margin-bottom:8px" onclick="closeModal();confirmPaymentReceived(\'' + id + '\',\'' + kind + '\',\'other\')">📱 UPI / QR</button>'
-    + htRoomChargeBtn(id, kind)
+    + '<button style="width:100%;padding:12px;background:linear-gradient(135deg,#7C3AED,#6D28D9);color:#fff;border:none;border-radius:12px;font-weight:800;font-size:0.9rem;cursor:pointer;margin-bottom:8px" onclick="bbPayNow(\'' + id + '\',\'' + kind + '\',\'other\')">📱 UPI / QR</button>'
+    + '<div id="pay-room-charge">' + htRoomChargeBtn(id, kind) + '</div>'
     + '<button class="btn btn-outline btn-full" onclick="closeModal()">Cancel</button>';
   openModal();
 }
 
-function confirmPaymentReceived(id, kind, payment) {
+// ── Settlement amount: bill 1000, customer pays 900 → bill settled at 900 ──
+// o.total     = amount actually received (what every sales report adds up)
+// o.settleOff = amount given up; full bill value = o.total + o.settleOff
+// GST stays as charged on the full bill.
+function bbR2(n){ return Math.round((Number(n) || 0) * 100) / 100; }
+function bbBillTotal(o){ return bbR2((Number(o.total) || 0) + (Number(o.settleOff) || 0)); }
+function bbSettleRowsHtml(o){
+  return Number(o.settleOff) > 0 ? '<div class="bill-row" style="color:#B45309"><span>Settlement (kam liya)</span><span>-' + fmt(o.settleOff) + '</span></div><div class="bill-row"><span><b>Received</b></span><span><b>' + fmt(o.total) + '</b></span></div>' : '';
+}
+// null = invalid (reason shown), otherwise the amount to settle at
+function bbSettleRead(){
+  var el = document.getElementById('pay-settle'); if (!el) return { full: true };
+  var bill = Number(el.dataset.bill) || 0, raw = String(el.value).trim();
+  if (raw === '') return { full: true };
+  var n = bbR2(raw);
+  if (!isFinite(Number(raw)) || n <= 0) return { err: 'Settlement amount sahi daalein' };
+  if (n > bill) return { err: 'Settlement amount bill (' + fmt(bill) + ') se zyada nahi ho sakta' };
+  return { full: n === bill, amt: n, off: bbR2(bill - n), bill: bill };
+}
+function bbSettleHint(){
+  var h = document.getElementById('pay-settle-hint'), r = bbSettleRead(), rc = document.getElementById('pay-room-charge');
+  if (rc) rc.style.display = r.full ? '' : 'none';     // room par poora bill hi jata hai
+  if (!h) return;
+  h.style.display = r.full ? 'none' : '';
+  h.style.color = r.err ? '#DC2626' : '#B45309';
+  h.textContent = r.err ? '❌ ' + r.err : (r.full ? '' : 'Bill ' + fmt(r.bill) + ' − ' + fmt(r.off) + ' kam = ' + fmt(r.amt) + ' par settle hoga');
+}
+function bbPayNow(id, kind, mode){
+  var r = bbSettleRead();
+  if (r.err) { bbSettleHint(); toast('❌ ' + r.err, '#FF6B35'); return; }
+  closeModal();
+  if (r.full) { confirmPaymentReceived(id, kind, mode); return; }
+  var go = function(){ confirmPaymentReceived(id, kind, mode, r.amt); };
+  // Owner's Max Discount limit also covers settlement, so it can't be bypassed here.
+  var t = (kind === 'room' ? db.rooms : db.tables).find(function(x){ return x.id === id; });
+  var o = t && t.orderId ? db.orders.find(function(x){ return x.id === t.orderId; }) : null;
+  var sub = o ? Number(o.subtotal) || 0 : 0, pct = sub ? ((Number(o.discount) || 0) + r.off) / sub * 100 : 0;
+  if (currentRole !== 'owner' && r.off >= 1 && pct > getMaxDiscountPct() + 0.001) {
+    setTimeout(function(){ requestOwnerApproval(fmt(r.off) + ' kam lene (discount limit ' + getMaxDiscountPct() + '% se zyada)', go); }, 60);
+    return;
+  }
+  go();
+}
+
+function confirmPaymentReceived(id, kind, payment, settleAmt) {
   if (!bbCanCollectPayment()) { toast('🔒 Payment sirf Owner / Cashier collect kar sakte hain.', '#FF6B35'); return; }
   var collection = kind === 'room' ? db.rooms : db.tables;
   var t = collection.find(function(x){ return x.id === id; });
@@ -13397,7 +13507,13 @@ function confirmPaymentReceived(id, kind, payment) {
   // already generated earlier — completeBill() no longer sets this.
   if (t.orderId) {
     var o = db.orders.find(function(x){ return x.id === t.orderId; });
-    if (o) { o.payment = payment; save(); cloudSave('orders', o.id, o); }
+    if (o) {
+      if (settleAmt !== undefined && settleAmt < bbBillTotal(o)) {
+        o.settleOff = bbR2(bbBillTotal(o) - settleAmt); o.total = settleAmt;
+        o.settledBy = currentRole || ''; o.settledAt = new Date().toISOString();
+      }
+      o.payment = payment; save(); cloudSave('orders', o.id, o);
+    }
   }
   // Reuse the EXISTING, already-tested clear-table/clear-room + sync logic
   // completely unchanged — this just runs it after the mode is recorded.
@@ -17499,7 +17615,8 @@ async function btPrintBill(orderId) {
     sections.push({left:true, text:btPadRow('Taxable Value','Rs.'+((Number(o.subtotal)||0)-(Number(o.discount)||0)).toFixed(2))});
   }
   if(o.tax) getGSTBreakdown(o).forEach(function(g){ sections.push({left:true, text:btPadRow(g.name+' ('+g.pct.toFixed(1).replace(/\.0$/,'')+'%)','Rs.'+g.amt.toFixed(2))}); });
-  sections.push({left:true, text:btPadRow('TOTAL','Rs.'+o.total.toFixed(2)), bold:true, dbl:true});
+  sections.push({left:true, text:btPadRow('TOTAL','Rs.'+bbBillTotal(o).toFixed(2)), bold:true, dbl:true});
+  if (Number(o.settleOff) > 0) { sections.push({left:true, text:btPadRow('Settlement','-Rs.'+Number(o.settleOff).toFixed(2))}); sections.push({left:true, text:btPadRow('PAID','Rs.'+o.total.toFixed(2)), bold:true}); }
   sections.push({left:true, line:true});
   if (o.payment === 'pending') {
     var _qr = await bbBillQrEscPos(o);
