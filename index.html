@@ -1243,7 +1243,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
       <button type="submit" class="lg-submit" id="login-submit">Login →</button>
     </form>
     <!-- APP VERSION: har naye deploy par ye number badlein (date + build no.) -->
-    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2026.12.28-3</b></div>
+    <div data-notr style="margin-top:12px;text-align:center;font-size:0.75rem;color:#6B7A99">📦 App Version: <b id="bb-app-version" style="color:#0F1923">v2027.01.02-3</b></div>
     <div id="legacy-pin-ui" style="display:none" aria-hidden="true">
     <div class="role-btns">
       <button class="role-btn selected" id="role-owner" onclick="selectRole('owner')">
@@ -1326,6 +1326,7 @@ html[lang="hi"] .hdr-btn,html[lang="hi"] .role-badge{white-space:nowrap}
 
 <!-- MAIN CONTENT -->
 <div class="content">
+  <div id="bb-net-banner" style="display:none;position:sticky;top:60px;z-index:150;margin-bottom:12px;padding:10px 14px;border-radius:12px;background:#FEF3C7;border:1.5px solid #F59E0B;color:#7C2D12;font-size:.8rem;line-height:1.45"><b>📴 Internet nahi hai.</b> Captain aur doosre device ke naye order yahan nahi dikhenge. Bill D- series mein banega aur net aate hi sync hoga.</div>
 
   <!-- ══════════════ DASHBOARD ══════════════ -->
   <div class="page active" id="page-dashboard">
@@ -2204,10 +2205,18 @@ function load(){
   try{
     const d = localStorage.getItem('bb-db-v1');
     if(d){ db = JSON.parse(d); }
-    else { seedDemo(); }
+    else { seedDemo(); bbForgetBases(); }
   }catch(e){ seedDemo(); }
 }
 
+// No local data on this device (fresh / cleared): forget the old "last cloud
+// copy" notes, so missing local data is never mistaken for "deleted here".
+function bbForgetBases(){
+  try {
+    var k = (JSON.parse(localStorage.getItem('bb-lic-v1') || '{}') || {}).key || '', rid = localStorage.getItem('bb-rid-' + k) || '';
+    Object.keys(localStorage).forEach(function(x){ if (x.indexOf('bb-bucket-base-' + (rid ? rid + '-' : '')) === 0 || (rid && x === 'bb-set-base-' + rid) || x === 'bb-live-' + k) localStorage.removeItem(x); });
+  } catch(e) {}
+}
 function seedDemo(){
   db.menu = [
     {id:'m1',name:'Butter Chicken',price:280,category:'Food',icon:'🍛',description:'Creamy tomato curry'},
@@ -2357,13 +2366,31 @@ function bbAppCheck(base, done){
   document.head.appendChild(s);
 }
 
+// App opened without internet: the cloud library / sign-in is tried again by
+// itself (every 20s and the moment the net is back) — no reload needed.
+var _cloudBound = false;      // true once the real restaurant path is known
+var _authBusy = false, _fbLoading = false, _fbLoaded = {}, _cloudRetryTimer = null;
+function bbCloudRetrySoon(ms) {
+  if (_cloudRetryTimer) clearTimeout(_cloudRetryTimer);
+  _cloudRetryTimer = setTimeout(bbCloudRetry, ms || 20000);
+}
+function bbCloudRetry() {
+  if (_cloudBound) return;
+  if (!isFirebaseReady) { initFirebase(); return; }
+  if (_authBusy) { bbCloudRetrySoon(); return; }
+  var k = (loadLicenseState() || {}).key;
+  if (k) authenticateClient(k);
+}
+window.addEventListener('online', function(){ if (!_cloudBound) bbCloudRetrySoon(1500); });
 function initFirebase() {
-  if (FIREBASE_CONFIG.apiKey === 'YOUR_API_KEY') return;
-  
+  if (FIREBASE_CONFIG.apiKey === 'YOUR_API_KEY' || isFirebaseReady || _fbLoading) return;
+  _fbLoading = true;
+
   function loadScript(src, cb) {
+    if (_fbLoaded[src]) { cb(); return; }
     var s = document.createElement('script');
-    s.src = src; s.onload = cb;
-    s.onerror = function() { console.log('Firebase script failed'); };
+    s.src = src; s.onload = function(){ _fbLoaded[src] = true; cb(); };
+    s.onerror = function() { console.log('Firebase script failed'); s.remove(); _fbLoading = false; setSyncStatus('offline', 'Offline'); bbCloudRetrySoon(); };
     document.head.appendChild(s);
   }
   var base = 'https://www.gstatic.com/firebasejs/10.7.1/';
@@ -2421,11 +2448,20 @@ async function resolveRestaurantId(licKey) {
   var fallback = legacyRestaurantIdFromKey(licKey);
   try {
     var doc = await firestoreDb.collection('licenses').doc(licKey).get();
+    var rid = fallback;
     if (doc.exists) {
       var d = doc.data();
-      if (d && d.restaurantId) return d.restaurantId;
+      if (d && d.restaurantId) rid = d.restaurantId;
+      try { localStorage.setItem('bb-rid-' + licKey, rid); } catch (eS) {}
     }
-  } catch (e) { /* offline or rules issue — fall back below */ }
+    return rid;
+  } catch (e) {
+    // Offline: use the path confirmed last time. Never guess — a guessed path
+    // would send this restaurant's bills to the wrong place.
+    var known = ''; try { known = localStorage.getItem('bb-rid-' + licKey) || ''; } catch (eG) {}
+    if (known) return known;
+    if (!/permission/i.test(String((e && e.code) || '') + String((e && e.message) || ''))) throw e;
+  }
   return fallback;
 }
 
@@ -2646,6 +2682,8 @@ function resetLicenseForNewKey() {
 
 async function authenticateClient(licKey, retryCount) {
   if (!isFirebaseReady) return;
+  if (_cloudRetryTimer) { clearTimeout(_cloudRetryTimer); _cloudRetryTimer = null; }
+  _cloudBound = false; _authBusy = true;
   retryCount = retryCount || 0;
   // Provisional value so anything reading it before the lookup finishes
   // still behaves exactly as before.
@@ -2657,6 +2695,7 @@ async function authenticateClient(licKey, retryCount) {
     // Resolve the real data path AFTER auth (reading the license doc needs
     // an authenticated session) and BEFORE any data work starts.
     restaurantId = await resolveRestaurantId(licKey);
+    _cloudBound = true; _authBusy = false;
     // Must complete BEFORE any data read/listener starts below — under the
     // enforced rules, nothing private is readable until this device is a member.
     if ((await ensureRestaurantMembership(licKey)) === 'revoked') return;
@@ -2704,6 +2743,8 @@ async function authenticateClient(licKey, retryCount) {
       return authenticateClient(licKey, retryCount + 1);
     }
     setSyncStatus('error', 'Sync Error');
+    _authBusy = false;
+    if (!_cloudBound) { restaurantId = null; bbCloudRetrySoon(); }   // path not confirmed: work locally, try again soon
     hasHydratedFromCloud = true; // don't permanently block the user from saving locally
   }
 }
@@ -2914,7 +2955,18 @@ function scheduleLiveOrderSync() {
 // paid / table cleared): mirroring there would copy the still-loaded, already
 // -billed cart straight back in, so the next QR order for that table would be
 // merged into the previous customer's paid items.
+function bbLiveKey(){ return 'bb-live-' + ((loadLicenseState() || {}).key || ''); }
+function bbLiveRemember(){ try { localStorage.setItem(bbLiveKey(), JSON.stringify({ at: Date.now(), carts: tableOrders, base: _lastPushedSnapshot.tableOrders || null })); } catch(e) {} }
+function bbLiveRestore(){
+  try {
+    var v = JSON.parse(localStorage.getItem(bbLiveKey()) || 'null');
+    if (!v || !v.carts || Date.now() - v.at > 3 * 86400000 || Object.keys(tableOrders).length) return;
+    Object.keys(v.carts).forEach(function(k){ tableOrders[k] = v.carts[k]; });
+    if (v.base && !_lastPushedSnapshot.tableOrders) _lastPushedSnapshot.tableOrders = v.base;
+  } catch(e) {}
+}
 function scheduleLiveOrderPushOnly() {
+  bbLiveRemember();
   if (_liveOrderSyncTimer) clearTimeout(_liveOrderSyncTimer);
   _liveOrderSyncTimer = setTimeout(pushLiveOrdersToCloud, 600);
 }
@@ -3061,16 +3113,17 @@ async function pushLiveOrdersToCloud() {
   if (!hasHydratedFromCloud) return; // same safety gate as the other shared collections
   var json = JSON.stringify(tableOrders);
   if (_lastPushedSnapshot.tableOrders === json) return; // nothing actually changed
-  var sent = JSON.parse(json), baseJson = _lastPushedSnapshot.tableOrders, merged = null;
+  var sent = JSON.parse(json), baseJson = _lastPushedSnapshot.tableOrders, merged = null, conf = [];
   try {
     var ref = firestoreDb.collection('restaurants').doc(restaurantId).collection('meta').doc('tableOrders');
     await firestoreDb.runTransaction(async function(tx) {
       var snap = await tx.get(ref);
       var remote = (snap.exists && snap.data() && snap.data().data) || {};
-      merged = bbMerge3Map(baseJson ? JSON.parse(baseJson) : {}, sent, remote);
+      var ml = bbMergeLive(baseJson ? JSON.parse(baseJson) : {}, sent, remote); merged = ml.next; conf = ml.conf;
       tx.set(ref, { data: merged, _updatedAt: new Date().toISOString() }, { merge: false });
     });
-    _lastPushedSnapshot.tableOrders = JSON.stringify(merged);
+    _lastPushedSnapshot.tableOrders = JSON.stringify(merged); setTimeout(bbLiveRemember, 0);
+    bbMergeLiveDone(conf);
     bbCloseLiveTableIfRemoved(sent, merged);
     // Take in what other devices changed, keeping any edit made here meanwhile.
     syncCurrentOrderIntoTableOrders();
@@ -3096,7 +3149,7 @@ async function pushLiveOrdersToCloud() {
 function bbCartSig(items){
   return (items || []).map(function(i){ return String(i.menuId || i.name || '') + ':' + (Number(i.qty)||0) + ':' + (Number(i.price)||0); }).sort().join('|');
 }
-function bbCartAlreadyBilled(tid, cart){
+function bbCartAlreadyBilled(tid, cart, auto){
   if (!tid || !cart || !(cart.items || []).length) return null;
   // A cart re-opened with ✏️ Edit Items carries the same items as its bill
   // on purpose — it is NOT a stale leftover, never drop it.
@@ -3105,9 +3158,88 @@ function bbCartAlreadyBilled(tid, cart){
   if (_t && _t.status === 'occupied' && typeof bbPendingBillOfTable === 'function' && bbPendingBillOfTable(tid)) return null;
   var sig = bbCartSig(cart.items), since = Date.now() - 30 * 60000;
   return (db.orders || []).find(function(o){
+    if (auto && o && o.offBill) return false;   // made offline: the cashier decides
     return o && o.tableId === tid && new Date(o.date).getTime() >= since && bbCartSig(o.items) === sig;
   }) || null;
 }
+
+// ── OFFLINE BILL vs ORDER FROM ANOTHER DEVICE ─────────────────
+// This device billed a table without internet; meanwhile the captain (online)
+// may have put an order on the same table. When the internet is back nothing
+// is removed or added silently: the cashier is asked.
+function bbOffKey(x){ return 'bb-off' + x + '-' + ((loadLicenseState() || {}).key || ''); }
+function bbOffGet(x){ try { return JSON.parse(localStorage.getItem(bbOffKey(x)) || '{}') || {}; } catch(e) { return {}; } }
+function bbOffPut(x, v){ try { localStorage.setItem(bbOffKey(x), JSON.stringify(v)); } catch(e) {} }
+function bbOffBilledAdd(tid, billId){ var r = bbOffGet('billed'); r[tid] = billId; bbOffPut('billed', r); }
+function bbMergeLive(base, local, incoming){
+  var next = bbMerge3Map(base, local, incoming), recs = bbOffGet('billed'), open = bbOffGet('ask'), conf = [];
+  Object.keys(recs).forEach(function(tid){
+    var R = incoming[tid];
+    if (!R || !(R.items || []).length || R.editOf || bbCartCoreSig(R) === bbCartCoreSig((base || {})[tid])) return;
+    if (!next[tid]) next[tid] = R;
+    conf.push({ tid: tid, bill: recs[tid], mine: local[tid] && (local[tid].items || []).length ? local[tid] : null });
+  });
+  Object.keys(open).forEach(function(tid){ if (!next[tid] && incoming[tid]) next[tid] = incoming[tid]; });   // not answered yet: keep it
+  return { next: next, conf: conf };
+}
+function bbMergeLiveDone(conf){
+  var recs = bbOffGet('billed'), ids = Object.keys(recs); if (!ids.length) return;
+  var ask = bbOffGet('ask'), hit = {};
+  conf.forEach(function(c){ ask[c.tid] = { bill: c.bill, mine: c.mine }; hit[c.tid] = 1; });
+  bbOffPut('ask', ask); bbOffPut('billed', {});
+  ids.forEach(function(tid){ if (!hit[tid]) bbOffBillClose(recs[tid]); });
+  if (conf.length) setTimeout(bbOffAskNext, 800);
+}
+function bbOffBillClose(billId){ var o = (db.orders || []).find(function(x){ return x.id === billId; }); if (o && o.offBill) { delete o.offBill; persistLocalOnly(); cloudSave('orders', o.id, o); } }
+function bbOffPlace(tid){ return (db.tables || []).concat(db.rooms || []).find(function(x){ return x.id === tid; }); }
+var _offSnooze = 0;
+function bbOffAskNext(){
+  if (Date.now() < _offSnooze || !bbCanCollectPayment() || _bbBillBusy || document.getElementById('overlay').classList.contains('open')) return;
+  var ask = bbOffGet('ask'), tid = Object.keys(ask)[0]; if (!tid) return;
+  syncCurrentOrderIntoTableOrders();
+  var c = tableOrders[tid], t = bbOffPlace(tid), o = (db.orders || []).find(function(x){ return x.id === ask[tid].bill; });
+  if (!c || !(c.items || []).length || !t || !o) { delete ask[tid]; bbOffPut('ask', ask); if (o) bbOffBillClose(o.id); return; }
+  var have = {}; (o.items || []).forEach(function(i){ have[bbCartItemKey(i)] = (have[bbCartItemKey(i)] || 0) + (Number(i.qty) || 0); });
+  var extra = c.items.map(function(i){ return { name: i.name, qty: r3((Number(i.qty) || 0) - (have[bbCartItemKey(i)] || 0)) }; }).filter(function(i){ return i.qty > 0; });
+  function list(a){ return a.map(function(i){ return '<div style="display:flex;justify-content:space-between;gap:8px;padding:2px 0"><span>' + esc(i.name) + '</span><b>×' + i.qty + '</b></div>'; }).join(''); }
+  var pend = o.payment === 'pending' && !!bbPendingBillOfTable(tid), box = 'flex:1;min-width:130px;background:#F7F9FC;border:1px solid #E5EAF2;border-radius:10px;padding:10px;font-size:.8rem;color:#1A2B3C';
+  document.getElementById('modal-body').innerHTML = '<div class="modal-title">⚠️ ' + esc(t.name) + ': ye wahi order hai?</div>'
+    + '<div style="font-size:.82rem;color:#6B7A99;margin-bottom:10px;line-height:1.5">Internet band tha tab is table ka bill <b>' + esc(displayBillNo(o)) + '</b> bana. Usi waqt doosre device (captain) se bhi order aaya.</div>'
+    + '<div style="display:flex;gap:8px;flex-wrap:wrap"><div style="' + box + '"><b>🧾 Bill ' + esc(displayBillNo(o)) + '</b><div style="color:#6B7A99;font-size:.72rem;margin-bottom:4px">' + fmt(bbBillTotal(o)) + ' · ' + (o.payment === 'pending' ? 'payment baaki' : 'payment ho gaya') + '</div>' + list(o.items || []) + '</div>'
+    + '<div style="' + box + '"><b>📝 Captain ka order</b><div style="color:#6B7A99;font-size:.72rem;margin-bottom:4px">abhi table par hai</div>' + list(c.items) + '</div></div>'
+    + (extra.length ? '<div style="margin-top:10px;padding:9px 11px;border-radius:10px;background:#FEF3C7;color:#7C2D12;font-size:.8rem"><b>Bill mein nahi hai:</b> ' + extra.map(function(i){ return esc(i.name) + ' ×' + i.qty; }).join(', ') + '</div>'
+                    : '<div style="margin-top:10px;padding:9px 11px;border-radius:10px;background:#DCFCE7;color:#14532D;font-size:.8rem">Captain ke saare items bill mein pehle se hain.</div>')
+    + '<button class="btn btn-green btn-full" style="margin-top:12px" data-t="' + esc(tid) + '" onclick="bbOffAnswer(this.dataset.t,false)">✅ Wahi order hai, captain wala hatao</button>'
+    + (pend && !extra.length ? '' : '<button class="btn btn-gold btn-full" style="margin-top:8px" data-t="' + esc(tid) + '" onclick="bbOffAnswer(this.dataset.t,true)">' + (pend ? '➕ Extra items isi bill mein jodo' : '🆕 Naya order hai, table par rakho') + '</button>')
+    + '<button class="btn btn-outline btn-full" style="margin-top:8px" onclick="_offSnooze=Date.now()+120000;closeModal()">Baad mein (2 minute)</button>';
+  openModal();
+}
+function bbOffAnswer(tid, keep){
+  var ask = bbOffGet('ask'), a = ask[tid] || {}, t = bbOffPlace(tid), o = (db.orders || []).find(function(x){ return x.id === a.bill; }), pend = !!bbPendingBillOfTable(tid), c = tableOrders[tid];
+  delete ask[tid]; bbOffPut('ask', ask); closeModal();
+  if (!keep) {
+    if (a.mine) { tableOrders[tid] = a.mine; if (order.tableId === tid) bbLoadCartIntoOrder(a.mine); }
+    else {
+      delete tableOrders[tid];
+      if (order.tableId === tid) { order = {items:[],customerId:'',tableId:null,tableName:'',kotSent:{},kotRound:0,kotHistory:[],taxManuallySet:false}; var l = document.getElementById('billing-table-name'); if (l) { l.textContent = ''; l.style.display = 'none'; } renderOrderItems(); }
+      if (t) { if (pend) t.status = 'bill'; else { t.status = 'empty'; t.orderId = null; } }
+    }
+    toast('✅ Captain wala duplicate order hata diya', '#00A878');
+  } else if (pend && c) {
+    // one bill, same number: bill items + whatever is extra in the captain's order
+    var items = JSON.parse(JSON.stringify(o.items || [])), sent = Object.assign({}, c.kotSent || {});
+    (c.items || []).forEach(function(i){ var m = items.find(function(x){ return bbCartItemKey(x) === bbCartItemKey(i); }); if (m) m.qty = Math.max(Number(m.qty) || 0, Number(i.qty) || 0); else items.push(i); });
+    (o.items || []).forEach(function(i){ sent[i.menuId] = Math.max(Number(sent[i.menuId]) || 0, Number(i.qty) || 0); });
+    tableOrders[tid] = Object.assign({}, c, { items: items, kotSent: sent, customerId: o.customerId || c.customerId || '', taxManuallySet: true, editOf: o.id });
+    if (order.tableId === tid) { order.tableId = null; order.items = []; }
+  } else if (t) { t.status = 'occupied'; t.orderId = null; }
+  bbOffBillClose(a.bill); save();
+  if (_liveOrderSyncTimer) clearTimeout(_liveOrderSyncTimer);
+  pushLiveOrdersToCloud();
+  refreshIfActive('dashboard', renderDashboard); refreshIfActive('tables', renderTables); refreshIfActive('rooms', renderRooms);
+  if (keep && pend) bbEditBillItems(tid); else setTimeout(bbOffAskNext, 700);
+}
+setInterval(function(){ try { bbOffAskNext(); } catch(e) {} }, 5000);
 
 function listenToLiveOrdersSync() {
   if (!isFirebaseReady || !firestoreDb || !restaurantId) return;
@@ -3118,8 +3250,8 @@ function listenToLiveOrdersSync() {
     if (!docData || !docData.data) return;
     var json = JSON.stringify(docData.data);
     var baseJson = _lastPushedSnapshot.tableOrders;
-    _lastPushedSnapshot.tableOrders = json;
-    if (json === JSON.stringify(tableOrders)) return; // our own echo
+    _lastPushedSnapshot.tableOrders = json; setTimeout(bbLiveRemember, 0);
+    if (json === JSON.stringify(tableOrders)) { if (!(doc.metadata && doc.metadata.fromCache)) bbMergeLiveDone([]); return; } // our own echo
 
     // Merge: carts changed on THIS device since the last cloud copy are kept
     // (they get pushed next); everything else follows the cloud. The ONE
@@ -3129,10 +3261,11 @@ function listenToLiveOrdersSync() {
     syncCurrentOrderIntoTableOrders(); // the open table's latest local state
     // Merge — the table open here included: what the other device added to it
     // shows up here too (item by item), nothing typed here is lost.
-    var next = bbMerge3Map(baseJson ? JSON.parse(baseJson) : {}, tableOrders, incoming);
+    var ml = bbMergeLive(baseJson ? JSON.parse(baseJson) : {}, tableOrders, incoming), next = ml.next;
+    if (!(doc.metadata && doc.metadata.fromCache)) bbMergeLiveDone(ml.conf);
     Object.keys(next).forEach(function(tid) {
       if (order.tableId === tid) return;
-      if (bbCartAlreadyBilled(tid, next[tid])) { delete next[tid]; _staleDropped = true; } // already billed — don't bring it back
+      if (bbCartAlreadyBilled(tid, next[tid], true)) { delete next[tid]; _staleDropped = true; } // already billed — don't bring it back
     });
     bbReplaceTableOrders(next);
     if (order.tableId && next[order.tableId]) bbLoadCartIntoOrder(next[order.tableId]);
@@ -3178,6 +3311,22 @@ function bbBaseKey(key){ return 'bb-bucket-base-' + restaurantId + '-' + key; }
 function bbLoadBase(key){
   if (_bucketBase[key] === undefined) { _bucketBase[key] = null; try { _bucketBase[key] = JSON.parse(localStorage.getItem(bbBaseKey(key)) || 'null'); } catch(e) {} }
   return _bucketBase[key];
+}
+function bbMine(key){ return db._rid === restaurantId ? bbLoadBase(key) : null; }
+// Settings changed on this device since the last server copy (made offline).
+// Logins / PINs always follow the cloud.
+function bbSetBaseKey(){ return 'bb-set-base-' + restaurantId; }
+function bbSettingsKeep(data){ try { localStorage.setItem(bbSetBaseKey(), JSON.stringify(data)); } catch(e) {} }
+function bbSettingsDiff(remote){
+  var base = null, out = {}, L = db.settings || {};
+  try { base = JSON.parse(localStorage.getItem(bbSetBaseKey()) || 'null'); } catch(e) {}
+  if (!base || db._rid !== restaurantId) return null;
+  Object.keys(L).forEach(function(k){
+    if (k === 'logins' || k === 'pins' || bbCanon(L[k]) === bbCanon(base[k])) return;
+    if (k === 'billSeries' && remote && remote[k] && (remote[k].prefix || '') === (L[k].prefix || '') && Number(remote[k].nextNumber) >= Number(L[k].nextNumber)) return;
+    out[k] = L[k];
+  });
+  return out;
 }
 function bbSetBase(key, items){
   var m = {}; items.forEach(function(it){ m[bbItemKey(it)] = bbItemHash(it); });
@@ -3375,10 +3524,10 @@ async function bbPushMergedMeta(restRef, key, sent){
   await firestoreDb.runTransaction(async function(tx){
     var snap = await tx.get(ref);
     var remote = snap.exists && snap.data() && Array.isArray(snap.data().items) ? snap.data().items : null;
-    merged = remote ? bbMerge3Arr(baseJson ? JSON.parse(baseJson) : [], sent, remote) : sent;
+    merged = remote ? (!baseJson && bbMine(key) ? bbMergeBucket(bbLoadBase(key), sent, remote) : bbMerge3Arr(baseJson ? JSON.parse(baseJson) : [], sent, remote)) : sent;
     tx.set(ref, { items: merged, _updatedAt: new Date().toISOString() }, { merge: true });
   });
-  _lastPushedSnapshot[key] = JSON.stringify(merged);
+  _lastPushedSnapshot[key] = JSON.stringify(merged); bbSetBase(key, merged);
   // Take in other devices' changes, keeping any edit made here during the push.
   var next = bbMerge3Arr(sent, db[key] || [], merged);
   if (JSON.stringify(next) !== JSON.stringify(db[key] || [])) {
@@ -3400,7 +3549,10 @@ function listenToSharedMeta(key, applyFn) {
     var baseJson = _lastPushedSnapshot[key], incomingJson = JSON.stringify(data.items), items = data.items;
     // Merge lists: keep what THIS device changed but hasn't pushed yet,
     // instead of letting the incoming copy wipe it.
+    if (doc.metadata && doc.metadata.fromCache && BB_MERGE_KEYS[key] && !baseJson && bbMine(key)) return;   // old offline copy: wait for the server
     if (BB_MERGE_KEYS[key] && baseJson && Array.isArray(db[key])) items = bbMerge3Arr(JSON.parse(baseJson), db[key], data.items);
+    else if (BB_MERGE_KEYS[key] && bbMine(key) && Array.isArray(db[key])) items = bbMergeBucket(bbLoadBase(key), db[key], data.items);
+    if (BB_MERGE_KEYS[key]) bbSetBase(key, data.items);
     _lastPushedSnapshot[key] = incomingJson;
     applyFn(items);
     if (BB_MERGE_KEYS[key] && JSON.stringify(items) !== incomingJson) scheduleSharedDataPush();
@@ -3493,7 +3645,8 @@ function listenToSettingsSync() {
     if (!doc.exists) return;
     var docData = doc.data();
     if (!docData || !docData.data) return;
-    var json = JSON.stringify(docData.data);
+    var json = JSON.stringify(docData.data), sm = doc.metadata || {};
+    if (!sm.fromCache && !sm.hasPendingWrites) bbSettingsKeep(docData.data);
     _lastPushedSnapshot.settings = json;
     if (json === JSON.stringify(db.settings||{})) return;
     db.settings = docData.data;
@@ -3513,6 +3666,18 @@ function _sigOf(o){ try { var c = Object.assign({}, o); delete c._synced; return
 function _sigSet(col, id, o){ _docSig[col + '/' + id] = _sigOf(o); }
 
 // ── Orders: multi-document collection — real-time via docChanges ──
+// Once, right after this update: bills made offline by the OLDER version were
+// never noted in the outbox — if the cloud does not have them, upload them.
+function bbRescueOldOffline(snap){
+  try {
+    if (localStorage.getItem('bb-ob-rescue')) return;
+    localStorage.setItem('bb-ob-rescue', '1');
+    if (!_resetChecked) return;
+    var have = {}, oldest = ''; snap.docs.forEach(function(d){ have[d.id] = 1; var x = d.data().date; if (!oldest || x < oldest) oldest = x; });
+    var from = new Date(Date.now() - 10 * 86400000).toISOString();
+    (db.orders || []).forEach(function(o){ if (o && o.id && o.billNo && !have[o.id] && o.date > from && (snap.docs.length < 100 || o.date > oldest)) bbObMark('orders', o.id); });
+  } catch(e) {}
+}
 function listenToOrdersSync() {
   if (!isFirebaseReady || !firestoreDb || !restaurantId) return;
   var ref = firestoreDb.collection('restaurants').doc(restaurantId).collection('orders').orderBy('date', 'desc').limit(100);
@@ -3523,8 +3688,10 @@ function listenToOrdersSync() {
     var changed = false;
     if (!_ordersServerSynced && !snap.metadata.fromCache) {
       _ordersServerSynced = true;
+      bbRescueOldOffline(snap);
+      setTimeout(bbFlushOutbox, 300);
       if (!snap.empty) {
-        db.orders = snap.docs.map(function(d){ var x = d.data(); _sigSet('orders', d.id, x); return x; });
+        db.orders = bbMergeFirstDocs('orders', snap.docs.map(function(d){ var x = d.data(); if (!x.id) x.id = d.id; _sigSet('orders', d.id, x); return x; }));
         persistLocalOnly();
         refreshIfActive('dashboard', renderDashboard); refreshIfActive('reports', renderReports);
         refreshIfActive('tables', renderTables); refreshIfActive('rooms', renderRooms);
@@ -3532,6 +3699,7 @@ function listenToOrdersSync() {
       return;
     }
     snap.docChanges().forEach(function(change) {
+      if (bbSkipIncoming('orders', change)) return;
       var data = change.doc.data();
       if (change.type !== 'removed') _sigSet('orders', change.doc.id, data);
       var idx = db.orders.findIndex(function(o){ return o.id === change.doc.id; });
@@ -3561,14 +3729,16 @@ function listenToCustomersSync() {
     var changed = false;
     if (!_custServerSynced && !snap.metadata.fromCache) {
       _custServerSynced = true;
+      setTimeout(bbFlushOutbox, 300);
       if (!snap.empty) {
-        db.customers = snap.docs.map(function(d){ var x = d.data(); _sigSet('customers', d.id, x); return x; });
+        db.customers = bbMergeFirstDocs('customers', snap.docs.map(function(d){ var x = d.data(); if (!x.id) x.id = d.id; _sigSet('customers', d.id, x); return x; }));
         persistLocalOnly();
         refreshIfActive('loyalty', renderLoyaltyPage); refreshIfActive('dashboard', renderDashboard);
       }
       return;
     }
     snap.docChanges().forEach(function(change) {
+      if (bbSkipIncoming('customers', change)) return;
       var data = change.doc.data();
       if (change.type !== 'removed') _sigSet('customers', change.doc.id, data);
       var idx = db.customers.findIndex(function(c){ return c.id === change.doc.id; });
@@ -3614,7 +3784,7 @@ function bbApplyResetSignal(sig, fromHydrate){
     db.orders = []; db.kitchenOrders = []; db.qrOrders = [];
     Object.keys(_docSig).forEach(function(k){ if (k.indexOf('orders/') === 0) delete _docSig[k]; });
     Object.keys(tableOrders).forEach(function(k){ delete tableOrders[k]; });
-    _lastPushedSnapshot.tableOrders = '{}';
+    _lastPushedSnapshot.tableOrders = '{}'; bbObDrop('orders'); bbOffPut('billed', {}); bbOffPut('ask', {}); bbLiveRemember();
     (db.tables || []).forEach(function(t){ t.status = 'empty'; t.orderId = null; });
     (db.rooms || []).forEach(function(r){ r.status = 'empty'; r.orderId = null; });
     if (order) { order.items = []; order.tableId = null; order.tableName = ''; order.kotSent = {}; order.kotRound = 0; order.kotHistory = []; }
@@ -3622,12 +3792,12 @@ function bbApplyResetSignal(sig, fromHydrate){
   if (has('expenses'))  bbClearBucketed('expenses');
   if (has('purchases')) bbClearBucketed('purchases');
   if (has('hotel'))     bbClearBucketed('hotelStays');
-  if (has('customers')) { db.customers = []; Object.keys(_docSig).forEach(function(k){ if (k.indexOf('customers/') === 0) delete _docSig[k]; }); }
+  if (has('customers')) { bbObDrop('customers'); db.customers = []; Object.keys(_docSig).forEach(function(k){ if (k.indexOf('customers/') === 0) delete _docSig[k]; }); }
   if (has('banquet'))   { db.banquetBookings = []; _lastPushedSnapshot.banquetBookings = '[]'; }
   if (has('staffRecords')) (db.staff || []).forEach(function(st){ delete st.attendance; delete st.advances; delete st.payments; });
   if (has('stock'))     (db.inventory || []).forEach(function(it){ it.qty = 0; });
   if (has('alerts'))    db.ownerAlerts = [];
-  if (has('billNo'))    { if (!db.settings) db.settings = {}; db.settings.billSeries = { prefix: ((db.settings.billSeries || {}).prefix) || '', nextNumber: 1 }; }
+  if (has('billNo'))    { var osv = bbOffSer(); osv.next = 101; osv.code = ''; bbOffSerSave(osv); if (!db.settings) db.settings = {}; db.settings.billSeries = { prefix: ((db.settings.billSeries || {}).prefix) || '', nextNumber: 1 }; }
   try { localStorage.setItem(bbResetSeenKey(), sig.id); } catch(e) {}
   try { localStorage.setItem('bb-db-v1', JSON.stringify(db)); } catch(e) {}
   if (!fromHydrate) {
@@ -3653,6 +3823,7 @@ function listenToResetSignal(){
   cloudListeners.push(unsub);
 }
 
+var _resetChecked = false;
 async function hydrateAllFromCloud() {
   if (!isFirebaseReady || !firestoreDb || !restaurantId) { hasHydratedFromCloud = true; return; }
   var restRef = firestoreDb.collection('restaurants').doc(restaurantId);
@@ -3663,6 +3834,7 @@ async function hydrateAllFromCloud() {
   // Admin data reset: clean stale local records BEFORE pulling cloud data.
   try {
     var rsDoc = await restRef.collection('meta').doc('resetSignal').get();
+    _resetChecked = true;
     if (rsDoc && rsDoc.exists) bbApplyResetSignal(rsDoc.data(), true);
   } catch (eRs) {}
 
@@ -3677,7 +3849,10 @@ async function hydrateAllFromCloud() {
         var doc = await restRef.collection('meta').doc(key).get();
         if (doc && doc.exists) {
           var data = doc.data();
-          if (data && data.items) {
+          if (data && data.items && !(doc.metadata && doc.metadata.fromCache && BB_MERGE_KEYS[key] && bbMine(key))) {
+            var cloudItems = data.items;
+            // Changes made on this device that the cloud hasn't got yet (offline) are kept.
+            if (BB_MERGE_KEYS[key]) { if (bbMine(key) && Array.isArray(db[key])) data.items = bbMergeBucket(bbLoadBase(key), db[key], cloudItems); bbSetBase(key, cloudItems); }
             if (key === 'tables') db.tables = data.items;
             else if (key === 'rooms') db.rooms = data.items;
             else if (key === 'inventory') db.inventory = data.items;
@@ -3686,7 +3861,7 @@ async function hydrateAllFromCloud() {
             else if (key === 'banquetBookings') db.banquetBookings = data.items;
             else if (key === 'banquetMenu') db.banquetMenu = data.items;
             else if (key === 'recipes') db.recipes = data.items;
-            if (key !== 'menu' && key !== 'banquetMenu') _lastPushedSnapshot[key] = JSON.stringify(data.items);
+            if (key !== 'menu' && key !== 'banquetMenu') _lastPushedSnapshot[key] = JSON.stringify(cloudItems);
           }
         }
         await new Promise(function(r){ setTimeout(r, 60); });
@@ -3698,8 +3873,14 @@ async function hydrateAllFromCloud() {
       if (settingsDoc && settingsDoc.exists) {
         var settingsData = settingsDoc.data();
         if (settingsData && settingsData.data) {
-          db.settings = Object.assign({}, db.settings||{}, settingsData.data);
-          _lastPushedSnapshot.settings = JSON.stringify(settingsData.data);
+          var setDiff = bbSettingsDiff(settingsData.data), setCached = !!(settingsDoc.metadata && settingsDoc.metadata.fromCache);
+          if (!(setCached && setDiff)) db.settings = Object.assign({}, db.settings||{}, settingsData.data, setDiff || {});
+          _lastPushedSnapshot.settings = setDiff ? JSON.stringify(db.settings) : JSON.stringify(settingsData.data);
+          if (setDiff && Object.keys(setDiff).length) {        // send only what was changed here
+            var setPush = restRef.collection('meta').doc('settings').set({ data: JSON.parse(JSON.stringify(setDiff)), _updatedAt: new Date().toISOString() }, { merge: true });
+            if (setCached) setPush.catch(function(){}); else await setPush;
+          }
+          if (!setCached) bbSettingsKeep(db.settings);
         }
       }
       await new Promise(function(r){ setTimeout(r, 60); });
@@ -3708,8 +3889,19 @@ async function hydrateAllFromCloud() {
       // immediately sees any table/room currently being worked on elsewhere.
       var liveOrdersDoc = await restRef.collection('meta').doc('tableOrders').get();
       if (liveOrdersDoc.exists && liveOrdersDoc.data() && liveOrdersDoc.data().data) {
-        var incomingLive = liveOrdersDoc.data().data;
-        Object.keys(incomingLive).forEach(function(tid){
+        var incomingLive = liveOrdersDoc.data().data, liveBase = _lastPushedSnapshot.tableOrders;
+        if (liveOrdersDoc.metadata && liveOrdersDoc.metadata.fromCache && liveBase) incomingLive = JSON.parse(liveBase);
+        else if (liveBase || Object.keys(tableOrders).length || Object.keys(bbOffGet('billed')).length) {
+          // Same merge as the live listener: orders taken here while offline are kept.
+          syncCurrentOrderIntoTableOrders();
+          var mlv = bbMergeLive(liveBase ? JSON.parse(liveBase) : {}, tableOrders, incomingLive), nextLive = mlv.next;
+          if (!(liveOrdersDoc.metadata && liveOrdersDoc.metadata.fromCache)) bbMergeLiveDone(mlv.conf);
+          Object.keys(nextLive).forEach(function(tid){ if (order.tableId !== tid && bbCartAlreadyBilled(tid, nextLive[tid], true)) delete nextLive[tid]; });
+          bbReplaceTableOrders(nextLive);
+          if (order.tableId && nextLive[order.tableId]) bbLoadCartIntoOrder(nextLive[order.tableId]);
+          if (JSON.stringify(nextLive) !== JSON.stringify(incomingLive)) scheduleLiveOrderPushOnly();
+        }
+        else Object.keys(incomingLive).forEach(function(tid){
           // NEVER overwrite the table/room currently open in the billing
           // screen on THIS device — its authoritative state is the live
           // `order` object, which may hold items not yet mirrored out.
@@ -3718,7 +3910,7 @@ async function hydrateAllFromCloud() {
           if (order && order.tableId === tid) return;
           tableOrders[tid] = incomingLive[tid];
         });
-        _lastPushedSnapshot.tableOrders = JSON.stringify(incomingLive);
+        _lastPushedSnapshot.tableOrders = JSON.stringify(incomingLive); bbLiveRemember();
       }
       await new Promise(function(r){ setTimeout(r, 60); });
 
@@ -3726,8 +3918,10 @@ async function hydrateAllFromCloud() {
       // listenToOrdersSync / listenToCustomersSync) — reading them here too
       // doubled the cost of every app start.
 
+      db._rid = restaurantId;
       persistLocalOnly();
       hasHydratedFromCloud = true;
+      scheduleSharedDataPush();
       try { refreshLoginHint(); } catch(eRh) {}
       // Refresh whatever page is currently visible so pulled data shows immediately
       refreshIfActive('dashboard', renderDashboard);
@@ -3834,8 +4028,115 @@ async function pushAllDataToCloud() {
   }
 }
 
+// ── OUTBOX — bills / customers not yet confirmed by the cloud ─────────
+// Every save of a bill is noted here (on this device, survives restart) until
+// the SERVER confirms it. While noted, no cloud copy may replace or drop it.
+var _obCache = null, _obCacheKey = '', _obBusy = {}, _obSkipped = {};
+function bbObKey(){ return 'bb-outbox-' + ((loadLicenseState() || {}).key || ''); }
+function bbOutbox(){
+  var k = bbObKey();
+  if (!_obCache || _obCacheKey !== k) { _obCacheKey = k; try { _obCache = JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch(e) { _obCache = {}; } }
+  return _obCache;
+}
+function bbObStore(){ try { localStorage.setItem(_obCacheKey || bbObKey(), JSON.stringify(_obCache || {})); } catch(e) {} }
+function bbObMark(col, id, del){ var ob = bbOutbox(); ob[col + '/' + id] = (del ? 'del:' : 's:') + Date.now() + Math.random().toString(36).slice(2, 6); bbObStore(); return ob[col + '/' + id]; }
+function bbObClear(col, id, token){ var ob = bbOutbox(), k = col + '/' + id; if (ob[k] && (!token || ob[k] === token)) { delete ob[k]; bbObStore(); } }
+function bbObDrop(col){ var ob = bbOutbox(); Object.keys(ob).forEach(function(k){ if (k.indexOf(col + '/') === 0) delete ob[k]; }); bbObStore(); }
+function bbObFind(col, id){ return (db[col] || []).find(function(x){ return x && x.id === id; }); }
+// A bill already paid in the cloud is never turned back to "pending" by an older offline copy.
+function bbCloudWins(col, local, cloud){ return col === 'orders' && !!cloud && !!local && local.payment === 'pending' && !!cloud.payment && cloud.payment !== 'pending'; }
+async function bbObSend(col, id, data){
+  var k = col + '/' + id, token = bbOutbox()[k]; if (!token || _obBusy[k] === token) return;
+  _obBusy[k] = token;
+  var ref = firestoreDb.collection('restaurants').doc(restaurantId).collection(col).doc(id);
+  try {
+    if (token.slice(0, 4) === 'del:') await ref.delete();
+    else {
+      var clean = JSON.parse(JSON.stringify(data)); delete clean._synced;
+      await ref.set(Object.assign({}, clean, { _synced: new Date() }));
+      if (bbOutbox()[k] === token) _sigSet(col, id, data);
+    }
+    bbObClear(col, id, token);
+    if (_obSkipped[k] && !bbOutbox()[k]) {     // another device touched it meanwhile: take the final copy
+      delete _obSkipped[k];
+      var d = await ref.get();
+      if (d.exists && !bbOutbox()[k]) { var i = (db[col] || []).findIndex(function(x){ return x.id === id; }); if (i >= 0) { db[col][i] = d.data(); _sigSet(col, id, d.data()); persistLocalOnly(); } }
+    }
+  } finally { if (_obBusy[k] === token) delete _obBusy[k]; }
+}
+async function bbFlushOutbox(){
+  if (!isFirebaseReady || !firestoreDb || !restaurantId || !_cloudBound) return;
+  var keys = Object.keys(bbOutbox());
+  for (var i = 0; i < keys.length; i++) {
+    var p = keys[i].split('/'), col = p[0], id = p.slice(1).join('/');
+    if (!(col === 'orders' ? _ordersServerSynced : _custServerSynced)) continue;   // compare with the cloud first
+    var del = String(bbOutbox()[keys[i]] || '').slice(0, 4) === 'del:', data = bbObFind(col, id);
+    if (!del && !data) { bbObClear(col, id); continue; }
+    try { await Promise.race([bbObSend(col, id, data), new Promise(function(r){ setTimeout(r, 8000); })]); } catch (e) { setSyncStatus('error', 'Save Failed'); return; }
+  }
+}
+// First answer from the server: cloud list + whatever this device still has to upload.
+function bbMergeFirstDocs(col, docs){
+  var ob = bbOutbox(), have = {}, out = [];
+  docs.forEach(function(c){
+    var k = col + '/' + c.id, local = ob[k] ? bbObFind(col, c.id) : null; have[c.id] = 1;
+    if (ob[k] && ob[k].slice(0, 4) === 'del:') return;
+    if (local && bbCloudWins(col, local, c)) { bbObClear(col, c.id); local = null; }
+    out.push(local || c);
+  });
+  Object.keys(ob).forEach(function(k){
+    if (k.indexOf(col + '/') !== 0) return; var id = k.slice(col.length + 1), l = bbObFind(col, id);
+    if (l && !have[id] && ob[k].slice(0, 4) !== 'del:') out.push(l);
+  });
+  if (col === 'orders') out.sort(function(a, b){ return new Date(b.date) - new Date(a.date); });
+  return out;
+}
+// Later changes from the cloud: true = leave this device's copy alone.
+function bbSkipIncoming(col, change){
+  var k = col + '/' + change.doc.id, t = bbOutbox()[k]; if (!t) return false;
+  if (t.slice(0, 4) === 'del:') return change.type !== 'removed';
+  if (change.type === 'removed') return true;
+  var local = bbObFind(col, change.doc.id), d = change.doc.data();
+  if (!local) return false;
+  if (bbCloudWins(col, local, d)) { bbObClear(col, change.doc.id); return false; }
+  if (bbCanon(Object.assign({}, d, { _synced: 0 })) !== bbCanon(Object.assign({}, local, { _synced: 0 }))) _obSkipped[k] = 1;
+  return true;
+}
+// ── OFFLINE BILL SERIES ───────────────────────────────────────
+// Bills made without internet get their own series (D-101, D-102 …) so they
+// can never clash with the shared online number. Each billing device has its
+// own letter code — first one D, next D2, D3 … — given to it by the cloud
+// along with its first online bill. A device that never billed online uses a
+// random code, so that is unique too.
+function bbOffSerKey(){ return 'bb-offser-' + ((loadLicenseState() || {}).key || ''); }
+function bbOffSer(){
+  var v = null; try { v = JSON.parse(localStorage.getItem(bbOffSerKey()) || 'null'); } catch(e) {}
+  if (!v || !v.id) { v = { id: 'x' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), code: '', next: 101 }; bbOffSerSave(v); }
+  return v;
+}
+function bbOffSerSave(v){ try { localStorage.setItem(bbOffSerKey(), JSON.stringify(v)); } catch(e) {} }
+function bbOffSerSlot(n){ var v = bbOffSer(), c = n === 1 ? 'D' : 'D' + n; if (n && v.code !== c) { v.code = c; v.next = 101; bbOffSerSave(v); } }
+function bbOffBillNo(){
+  var v = bbOffSer();
+  if (!v.code) { var A = 'ABCEFGHJKLMNPQRSTUVWXYZ'; v.code = 'D'; for (var i = 0; i < 3; i++) v.code += A.charAt(Math.floor(Math.random() * A.length)); }
+  var n = Number(v.next) || 101, pre = v.code + '-';
+  if ((((db.settings || {}).billSeries || {}).prefix || '') === pre) pre = 'OFF-' + pre;   // restaurant's own prefix is the same
+  (db.orders || []).concat(db.banquetBookings || []).forEach(function(o){
+    var b = String((o && o.billNo) || ''); if (b.indexOf(pre) === 0) { var x = parseInt(b.slice(pre.length), 10); if (x >= n) n = x + 1; }
+  });
+  v.next = n + 1; bbOffSerSave(v);
+  return pre + n;
+}
+
 // ── CLOUD SAVE (called after every important action) ───────────
 async function cloudSave(collection, docId, data) {
+  if (collection === 'orders' || collection === 'customers') {
+    bbObMark(collection, docId);                       // noted first — safe even if the app closes right now
+    if (!isFirebaseReady || !firestoreDb || !restaurantId || !_cloudBound) { setSyncStatus('offline', 'Offline — baad mein sync hoga'); return; }
+    try { setSyncStatus('syncing', 'Saving...'); await bbObSend(collection, docId, data); setSyncStatus('', 'Synced ✓'); }
+    catch (e) { setSyncStatus('error', 'Save Failed'); }   // stays in the outbox, sent again automatically
+    return;
+  }
   if (!isFirebaseReady || !firestoreDb || !restaurantId) return;
   // Month-bucketed lists are synced by pushSharedDataToCloud(), not as one doc.
   if (collection === 'meta' && BUCKETED[docId]) { scheduleSharedDataPush(); return; }
@@ -3848,7 +4149,6 @@ async function cloudSave(collection, docId, data) {
       .collection('restaurants').doc(restaurantId)
       .collection(collection).doc(docId)
       .set({...data, _synced: new Date()});
-    if (collection === 'orders' || collection === 'customers') _sigSet(collection, docId, data);
     setSyncStatus('', 'Synced ✓');
   } catch(e) {
     setSyncStatus('error', 'Save Failed');
@@ -3858,6 +4158,7 @@ async function cloudSave(collection, docId, data) {
 }
 
 async function cloudDelete(collection, docId) {
+  if (collection === 'customers') { bbObMark(collection, docId, true); if (_cloudBound && _custServerSynced) { try { await bbObSend(collection, docId); } catch(e) {} } return; }
   if (!isFirebaseReady || !firestoreDb || !restaurantId) return;
   try {
     await firestoreDb
@@ -3868,7 +4169,11 @@ async function cloudDelete(collection, docId) {
 }
 
 // ── START BACKGROUND SYNC ──────────────────────────────────────
+var _cloudSyncStarted = false;
 function startCloudSync() {
+  if (_cloudSyncStarted) return;
+  _cloudSyncStarted = true;
+  setInterval(function(){ if (!document.hidden) bbFlushOutbox(); }, 20000);
   // Sync every 5 minutes
   setInterval(() => {
     // Hidden/minimised tab: skip (it catches up the moment the tab is visible again).
@@ -3882,6 +4187,7 @@ function startCloudSync() {
   window.addEventListener('online', () => {
     setSyncStatus('syncing', 'Reconnecting...');
     setTimeout(() => pushAllDataToCloud(), 1000);
+    setTimeout(bbFlushOutbox, 1500);
     // Retry queued saves
     retryQueue();
   });
@@ -4743,6 +5049,7 @@ function saveNewOwnerPinFromReset(){
 function finishLogin(role){
   currentRole = role;
   document.getElementById('login-screen').style.display = 'none';
+  try { bbNetBanner(); } catch (e) {}
   // This device just got a role — re-evaluate who should be ringing.
   try { refreshQrRinger(); refreshKitchenRinger(); } catch (e) {}
   // Mobile header badge
@@ -8664,38 +8971,120 @@ window.addEventListener('resize', function(){ if (typeof bbCartBarUpdate === 'fu
 // transaction atomically reads-then-increments, and Firestore itself
 // retries on conflict, guaranteeing every device gets a unique, correctly
 // sequential number the instant it asks for one.
+// ── INTERNET: really gone, or only slow? ───────────────────────
+// 'on' = an answer came, 'off' = requests fail straight away, 'slow' = no answer yet.
+function bbProbe(ms){
+  if (navigator.onLine === false) return Promise.resolve('off');
+  return new Promise(function(done){
+    var urls = ['https://firestore.googleapis.com/', 'https://www.gstatic.com/generate_204'], left = urls.length, over = false;
+    var tm = setTimeout(function(){ if (!over) { over = true; done('slow'); } }, ms);
+    function end(r){ if (!over) { over = true; clearTimeout(tm); done(r); } }
+    urls.forEach(function(u){
+      fetch(u + '?t=' + Date.now(), { mode: 'no-cors', cache: 'no-store' }).then(function(){ end('on'); }, function(){ if (--left === 0) end('off'); });
+    });
+  });
+}
+var _netState = 'on', _netChecking = false;
+function bbNetBanner(){
+  var el = document.getElementById('bb-net-banner'); if (!el) return;
+  var show = _netState === 'off' && typeof bbCanCollectPayment === 'function' && bbCanCollectPayment();
+  el.style.display = show ? 'block' : 'none';
+}
+function bbNetSet(st){
+  var was = _netState; _netState = st; bbNetBanner();
+  if (was === 'off' && st === 'on') { toast('✅ Internet wapas aa gaya — data sync ho raha hai', '#00A878'); if (!_cloudBound) bbCloudRetrySoon(300); }
+}
+async function bbNetCheck(){
+  if (_netChecking || !(loadLicenseState() || {}).key) return;
+  _netChecking = true;
+  try {
+    var r = await bbProbe(8000);
+    if (r === 'off' && _netState !== 'off' && navigator.onLine !== false) { await new Promise(function(x){ setTimeout(x, 1500); }); r = await bbProbe(8000); }
+    if (r !== 'slow') bbNetSet(r);                 // slow is NOT offline
+  } catch(e) {}
+  _netChecking = false;
+}
+window.addEventListener('offline', bbNetCheck);
+window.addEventListener('online', function(){ setTimeout(bbNetCheck, 500); });
+setTimeout(bbNetCheck, 4000);
+setInterval(function(){ if (!document.hidden && _netState === 'off') bbNetCheck(); }, 8000);
+setInterval(function(){ if (!document.hidden && _netState !== 'off') bbNetCheck(); }, 45000);
+
+// Screen shown (after a moment) while a bill number is on its way. It also
+// stops taps, so nothing in the order can change meanwhile.
+function bbNumVeil(){
+  var v = document.createElement('div'); v.id = 'bb-num-veil'; v.style.cssText = 'position:fixed;inset:0;z-index:99990;display:flex;align-items:center;justify-content:center;padding:20px';
+  document.body.appendChild(v);
+  var st = { useOff: false };
+  var t1 = setTimeout(function(){
+    v.style.background = 'rgba(15,25,35,0.6)';
+    v.innerHTML = '<div style="background:#fff;color:#1A2B3C;border-radius:16px;padding:22px;max-width:330px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.3)"><div style="font-size:2rem">⏳</div><div style="font-weight:800;margin:6px 0">Internet slow hai</div><div style="font-size:.84rem;color:#6B7A99;line-height:1.5">Bill number aa raha hai. Bill apne aap ban jayega, kuch dabana nahi hai.</div><div id="bb-num-off"></div></div>';
+  }, 1500);
+  var t2 = setTimeout(function(){
+    var b = document.getElementById('bb-num-off'); if (!b) return;
+    b.innerHTML = '<div style="font-size:.78rem;color:#6B7A99;margin:14px 0 8px">Customer ruk nahi sakta? Offline number (D- series) se bill bana sakte hain.</div><button class="btn btn-outline btn-full">Offline number se bill banao</button>';
+    b.querySelector('button').onclick = function(){ st.useOff = true; };
+  }, 15000);
+  st.close = function(){ clearTimeout(t1); clearTimeout(t2); v.remove(); };
+  return st;
+}
+var _lastBillOffline = false;
+function bbTakeOffNo(){ _lastBillOffline = true; return bbOffBillNo(); }
 async function getNextBillNumber() {
+  _lastBillOffline = false;
   var localSeries = (db.settings && db.settings.billSeries) || { prefix: '', nextNumber: 1 };
-  if (!isFirebaseReady || !firestoreDb || !restaurantId) {
-    // Offline fallback — best effort using the last-known local counter.
-    var n = localSeries.nextNumber || 1;
+  if (!(loadLicenseState() || {}).key) {            // trial without a licence: this device only, one normal series
+    var n = Number(localSeries.nextNumber) || 1;
     if (!db.settings) db.settings = {};
     db.settings.billSeries = { prefix: localSeries.prefix || '', nextNumber: n + 1 };
     save();
     return (localSeries.prefix || '') + n;
   }
-  var counterRef = firestoreDb.collection('restaurants').doc(restaurantId).collection('meta').doc('billCounter');
-  try {
-    var result = await Promise.race([firestoreDb.runTransaction(async function(tx) {
+  // D- series ONLY when the internet is really gone. Slow internet: wait.
+  if (navigator.onLine === false) { bbNetSet('off'); return bbTakeOffNo(); }
+  if (_netState === 'off') { if ((await bbProbe(3000)) !== 'on') return bbTakeOffNo(); bbNetSet('on'); }
+  var myId = bbOffSer().id, gaveUp = false, job = null, result = null, offCount = 0, probing = false;
+  var now = Date.now(), nextTry = 0, nextProbe = _cloudBound ? now + 3000 : now;
+  function ask(){
+    var me = job = { err: null };
+    var counterRef = firestoreDb.collection('restaurants').doc(restaurantId).collection('meta').doc('billCounter');
+    firestoreDb.runTransaction(async function(tx) {
       var doc = await tx.get(counterRef);
       var current = doc.exists ? (doc.data().counter || 1) : (localSeries.nextNumber || 1);
       var prefix = doc.exists ? (doc.data().prefix || '') : (localSeries.prefix || '');
-      tx.set(counterRef, { counter: current + 1, prefix: prefix, _updatedAt: new Date().toISOString() }, { merge: true });
-      return { number: current, prefix: prefix };
-    }), new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('bill-no timeout')); }, 5000); })]);
-    if (!db.settings) db.settings = {};
-    db.settings.billSeries = { prefix: result.prefix, nextNumber: result.number + 1 };
-    save();
-    return result.prefix + result.number;
-  } catch (e) {
-    // Transaction failed (offline mid-call, etc.) — fall back to local so a
-    // bill can still always be generated.
-    var n2 = localSeries.nextNumber || 1;
-    if (!db.settings) db.settings = {};
-    db.settings.billSeries = { prefix: localSeries.prefix || '', nextNumber: n2 + 1 };
-    save();
-    return (localSeries.prefix || '') + n2;
+      if (gaveUp) throw new Error('bill-no cancelled');   // the bill already took an offline number
+      var slots = (doc.exists && doc.data().offSlots) || {}, slot = Number(slots[myId]) || 0, upd = { counter: current + 1, prefix: prefix, _updatedAt: new Date().toISOString() };
+      if (!slot) { slot = 1; Object.keys(slots).forEach(function(k){ slot = Math.max(slot, (Number(slots[k]) || 0) + 1); }); upd.offSlots = {}; upd.offSlots[myId] = slot; }
+      tx.set(counterRef, upd, { merge: true });
+      return { number: current, prefix: prefix, slot: slot };
+    }).then(function(r){ result = r; }, function(e){ me.err = e || new Error('failed'); });
   }
+  var veil = bbNumVeil();
+  try {
+    while (!result) {
+      now = Date.now();
+      if (veil.useOff || offCount >= 2 || navigator.onLine === false) break;
+      if (job && job.err) {
+        if (/permission/i.test(String(job.err.code || '') + String(job.err.message || ''))) break;
+        job = null; nextTry = now + 1500; nextProbe = Math.min(nextProbe, now);
+      }
+      if (!job && now >= nextTry) {
+        if (isFirebaseReady && firestoreDb && restaurantId && _cloudBound) ask();
+        else { nextTry = now + 4000; bbCloudRetry(); }
+      }
+      if (!probing && now >= nextProbe) {
+        probing = true;
+        bbProbe(8000).then(function(r){ probing = false; offCount = r === 'off' ? offCount + 1 : 0; nextProbe = Date.now() + (r === 'off' ? 1200 : 4000); });
+      }
+      await new Promise(function(r){ setTimeout(r, 60); });
+    }
+  } finally { veil.close(); }
+  if (!result) { gaveUp = true; if (offCount >= 2 || navigator.onLine === false) bbNetSet('off'); return bbTakeOffNo(); }
+  if (!db.settings) db.settings = {};
+  db.settings.billSeries = { prefix: result.prefix, nextNumber: result.number + 1 };
+  bbOffSerSlot(result.slot);
+  save();
+  return result.prefix + result.number;
 }
 
 // Every "Order #XXXX" display prefers the sequential billNo when present,
@@ -9317,6 +9706,13 @@ async function _completeBillInner(payment){
       return;
     }
   }
+  var _billNo = null, _billOff = false;
+  if (!_editBill) {
+    var _forTable = order.tableId;
+    _billNo = await getNextBillNumber(); _billOff = _lastBillOffline;
+    // The number can take a while on slow internet: is this still the same open order?
+    if (order.tableId !== _forTable || !order.items.length || (_forTable && bbPendingBillOfTable(_forTable))) { toast('Is table ka bill doosre device par ban chuka hai', '#FF6B35'); return; }
+  }
   const sub=order.items.reduce((s,i)=>s+i.price*i.qty,0);
   const taxPct=parseFloat(document.getElementById('bill-tax-pct').value)||0;
   // Second, independent enforcement point (recalcBill already clamps the
@@ -9350,8 +9746,9 @@ async function _completeBillInner(payment){
     if (autoStockOn()) { var _su2 = deductStockForItems(o.items); if (_su2.length) o.stockUsed = _su2; }
   } else {
   const _newId=uid();
-  const billNo = await getNextBillNumber();
+  const billNo = _billNo;
   o={id:_newId,billNo:billNo,date:new Date().toISOString(),items:[...order.items],subtotal:sub,tax,taxPct,discount:disc,discountPct:discPct,gstType:gstCfg.type,total,payment,customerId:order.customerId,tableId:order.tableId,tableName:order.tableName};
+  if (_billOff && order.tableId) { o.offBill = 1; bbOffBilledAdd(order.tableId, _newId); }
   if (_kotAt) { o.kotStartAt = _kotAt; o.kotRounds = order.kotRound || _kh.length || 1; }
   // Inventory: deduct what this sale consumed (recipe ingredients, or the
   // direct-sale stock item). Stored on the bill so a return can reverse it
@@ -17777,6 +18174,7 @@ if(('ontouchstart' in window || navigator.maxTouchPoints > 0) && !bbHasFinePoint
   document.head.appendChild(s);
 }
 load();
+try { bbLiveRestore(); } catch(e) {}
 initLicense();
 
 // Auto logout after 8 hours inactivity

@@ -89,6 +89,23 @@ self.addEventListener('fetch', function(event) {
   // Let Firebase handle its own traffic completely untouched.
   if (isPassthrough(url)) return;
 
+  // Firebase library files (version-pinned) — cache first, so the app can
+  // open offline and hold bills for later upload. Only a good copy is kept.
+  if (url.hostname === 'www.gstatic.com' && url.pathname.indexOf('/firebasejs/') === 0) {
+    event.respondWith(
+      caches.open(LIB_CACHE).then(function(cache) {
+        return cache.match(req.url).then(function(cached) {
+          if (cached) return cached;
+          return fetch(req.url, { mode: 'cors', credentials: 'omit' }).then(function(res) {
+            if (res && res.status === 200) { cache.put(req.url, res.clone()); return res; }
+            return fetch(req);
+          }).catch(function(){ return fetch(req); });
+        });
+      })
+    );
+    return;
+  }
+
   // CDN libraries — cache first.
   if (isLibRequest(url)) {
     event.respondWith(
